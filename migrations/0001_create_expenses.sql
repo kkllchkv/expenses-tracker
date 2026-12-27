@@ -1,3 +1,4 @@
+-- The table of the first bot version. Does nothing where it already exists.
 CREATE TABLE IF NOT EXISTS expenses (
   id        INTEGER PRIMARY KEY,
   update_id INTEGER NOT NULL UNIQUE,

@@ -1,8 +1,5 @@
 // Commands of the bot: reads the message, talks to D1, answers with text.
 import {
-  buildReport,
-  countDays,
-  currenciesToConvert,
   dayOf,
   findCurrency,
   formatMoney,
@@ -12,19 +9,26 @@ import {
   monthRange,
   normalizeDay,
   parseEntry,
-  type CategorySum,
   type Currency,
 } from "../../core/src/index.ts";
-import { formatReport, formatRow, type ExpenseRow } from "./format.ts";
+import {
+  countOfDay,
+  deleteDay,
+  deleteExpense,
+  expensesOfDay,
+  insertExpense,
+  listExpenses,
+  type Database,
+  type ExpenseRow,
+} from "../../db/src/expenses.ts";
+import { loadReport } from "../../db/src/report.ts";
+import { formatReport, formatRow } from "./format.ts";
+
+export type { Database };
 
 export interface Message {
   text?: string;
   date: number;
-}
-
-// The part of D1 the bot uses.
-export interface Database {
-  prepare(sql: string): any;
 }
 
 const HELP = `Пиши траты так: кофе 50к капучино
@@ -51,28 +55,18 @@ interface Period {
   records?: ExpenseRow[];
 }
 
-async function summary(db: Database, title: string, { from, to, until, target, records }: Period): Promise<string> {
-  const { results } = (await db
-    .prepare(
-      "SELECT currency, category, SUM(amount) AS total, SUM(CASE WHEN day <= ? THEN amount ELSE 0 END) AS spent FROM expenses WHERE day BETWEEN ? AND ? GROUP BY currency, category ORDER BY currency DESC, total DESC",
-    )
-    .bind(until ?? to, from, to)
-    .all()) as { results: CategorySum[] };
-  if (!results.length) return `${title}: трат нет.`;
-
-  const sources = target ? currenciesToConvert(results, target) : [];
-  const rates = target && sources.length ? await getRates(target, sources) : {};
-  if (!rates) return "Не получилось узнать курс валют, попробуй чуть позже.";
-
-  const days = until ? countDays(from, until) : 0;
-  const report = buildReport(results, { target, rates, days });
-  return formatReport(title, report, { records, days, target, sources, rates });
+async function summary(db: Database, title: string, { records, ...period }: Period): Promise<string> {
+  const loaded = await loadReport(db, period, getRates);
+  if (loaded.status === "empty") return `${title}: трат нет.`;
+  if (loaded.status === "rates_unavailable") return "Не получилось узнать курс валют, попробуй чуть позже.";
+  const { report, days, sources, rates } = loaded;
+  return formatReport(title, report, { records, days, target: period.target, sources, rates });
 }
 
 // Records of one day with their report.
 async function dayReport(db: Database, label: string, day: string, target: Currency | null): Promise<string> {
-  const { results } = await db.prepare("SELECT * FROM expenses WHERE day = ? ORDER BY id").bind(day).all();
-  return summary(db, `${label}, ${day}`, { from: day, to: day, target, records: results });
+  const records = await expensesOfDay(db, day);
+  return summary(db, `${label}, ${day}`, { from: day, to: day, target, records });
 }
 
 // Words after a report command: a day YYYY-MM-DD, a month YYYY-MM and/or a currency to convert into.
@@ -129,27 +123,25 @@ export async function handle(
   }
 
   if (command === "list") {
-    const { results } = await db.prepare("SELECT * FROM expenses ORDER BY day DESC, id DESC LIMIT 20").all();
+    const results = await listExpenses(db, { limit: 20 });
     return results.length ? results.reverse().map(formatRow).join("\n") : "Трат пока нет.";
   }
 
   if (command === "delete") {
     if (!/^#?\d+$/.test(second)) return "Напиши номер записи: /delete 3";
     const id = Number(second.replace("#", ""));
-    const { meta } = await db.prepare("DELETE FROM expenses WHERE id = ?").bind(id).run();
-    return meta.changes ? `Удалил #${id}` : `Записи #${id} нет`;
+    return (await deleteExpense(db, id)) ? `Удалил #${id}` : `Записи #${id} нет`;
   }
 
   // Bulk delete exists for today only and needs a confirmation.
   if (command === "clear_today") {
     if (second.toLowerCase() !== "да") {
-      const row = await db.prepare("SELECT COUNT(*) AS n FROM expenses WHERE day = ?").bind(today).first();
-      return row.n
-        ? `За сегодня записей: ${row.n}. Чтобы удалить их все, отправь: /clear_today да`
+      const count = await countOfDay(db, today);
+      return count
+        ? `За сегодня записей: ${count}. Чтобы удалить их все, отправь: /clear_today да`
         : "За сегодня записей нет.";
     }
-    const { meta } = await db.prepare("DELETE FROM expenses WHERE day = ?").bind(today).run();
-    return `Удалено записей за сегодня: ${meta.changes}`;
+    return `Удалено записей за сегодня: ${await deleteDay(db, today)}`;
   }
 
   if (first.startsWith("/")) return HELP;
@@ -157,14 +149,9 @@ export async function handle(
   const entry = parseEntry(text, { today, defaultCurrency });
   if (!entry.ok) return entry.reason === "date" ? "Такой даты нет. Пиши так: 2026-12-19" : HELP;
 
-  const { amount, currency, category, note, day } = entry.expense;
+  const { amount, currency, category, day } = entry.expense;
   // If Telegram sends the same message again, UNIQUE on update_id prevents a second record.
-  const row = await db
-    .prepare(
-      "INSERT OR IGNORE INTO expenses (update_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-    )
-    .bind(updateId, day, amount, currency, category, note)
-    .first();
+  const row = await insertExpense(db, entry.expense, updateId);
   if (!row) return "Уже записано.";
   const when = day === today ? "" : `, за ${day}`;
   return `Записал #${row.id}: ${formatMoney(amount, currency)}, ${category}${when}`;

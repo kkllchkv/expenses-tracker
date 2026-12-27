@@ -8,3 +8,4 @@ node_modules/
 *.log
 # drafts for the separate QA repository
 qa-drafts/
+backup*.sql

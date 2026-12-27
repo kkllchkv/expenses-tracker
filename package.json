@@ -2,8 +2,22 @@
   "name": "expenses-tracker",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "test": "node --test \"core/test/**/*.test.ts\" \"bot/test/**/*.test.ts\""
+    "test": "node --test \"core/test/**/*.test.ts\" \"bot/test/**/*.test.ts\" \"api/test/**/*.test.ts\" \"db/test/**/*.test.ts\"",
+    "typecheck": "tsc",
+    "api:dev": "cd api && wrangler d1 migrations apply expenses-test --env test --local && wrangler dev --env test --var API_TOKEN:local-test-token"
+  },
+  "workspaces": [
+    "core",
+    "db",
+    "bot",
+    "api"
+  ],
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
   }
 }

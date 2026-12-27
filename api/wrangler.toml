@@ -1,0 +1,28 @@
+name = "expenses-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Production: the same database as the bot. Secret: npx wrangler secret put API_TOKEN
+[[d1_databases]]
+binding = "DB"
+database_name = "expenses"
+database_id = "0e87edb9-bbde-425e-91bc-869265c5151e"
+migrations_dir = "../migrations"
+
+[vars]
+DEFAULT_CURRENCY = "VND"
+
+# Test environment: its own worker and database. TEST_MODE opens /test/* and must never be set above.
+[env.test]
+name = "expenses-api-test"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "expenses-test"
+# Replace with the id printed by: npx wrangler d1 create expenses-test
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "../migrations"
+
+[env.test.vars]
+DEFAULT_CURRENCY = "VND"
+TEST_MODE = "true"

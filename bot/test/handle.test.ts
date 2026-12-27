@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { handle } from "../src/handle.ts";
 import worker from "../src/index.ts";
-import { createDatabase } from "./d1.ts";
+import { createDatabase } from "../../db/src/testing/d1.ts";
 
 const date = Date.UTC(2026, 11, 27, 5) / 1000; // 2026-12-27, noon in Vietnam
 

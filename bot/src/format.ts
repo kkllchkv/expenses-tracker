@@ -7,15 +7,7 @@ import {
   type CurrencyReport,
   type Rates,
 } from "../../core/src/index.ts";
-
-export interface ExpenseRow {
-  id: number;
-  day: string;
-  amount: number;
-  currency: Currency;
-  category: string;
-  note: string;
-}
+import type { ExpenseRow } from "../../db/src/expenses.ts";
 
 export const formatRow = (row: ExpenseRow): string =>
   `#${row.id} ${row.day}  ${formatMoney(row.amount, row.currency)}  ${row.category} ${row.note}`.trim();

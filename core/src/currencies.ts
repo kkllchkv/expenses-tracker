@@ -1,4 +1,5 @@
-export type Currency = "VND" | "RUB" | "USD" | "EUR" | "THB";
+export const CURRENCY_CODES = ["VND", "RUB", "USD", "EUR", "THB"] as const;
+export type Currency = (typeof CURRENCY_CODES)[number];
 
 export const SYMBOLS: Record<Currency, string> = { VND: "₫", RUB: "₽", USD: "$", EUR: "€", THB: "฿" };
 

@@ -5,7 +5,10 @@ application with a JSON API is next.
 
 ```text
 core/               pure logic: parsing, money, dates, reports, exchange rates
-bot/                Telegram bot: commands, SQL, message formatting
+db/                 SQL queries shared by the bot and the API
+api/                JSON API (Hono), described by /api/openapi.json
+bot/                Telegram bot: commands and message formatting
+migrations/         database schema
 docs/requirements/  expected behavior, referenced by tests as REQ-...
 ```
 
@@ -14,16 +17,43 @@ Ho Chi Minh City.
 
 ## Tests
 
-Node 22.18 or newer, no dependencies to install.
+Node 22.18 or newer.
 
 ```bash
+npm install
 npm test
+npm run typecheck
 ```
+
+## Run the API locally
+
+```bash
+npm run api:dev
+```
+
+It starts a test environment on http://localhost:8787 with its own local database, the token
+`local-test-token` and the helpers from REQ-API-006.
 
 ## Deploy
 
+Apply new migrations to the production database first (back it up before that):
+
+```bash
+cd api && npx wrangler d1 export expenses --remote --output=../backup.sql
+```
+
+```bash
+cd api && npx wrangler d1 migrations apply expenses --remote
+```
+
+Then deploy. The API also needs a secret, set once with `npx wrangler secret put API_TOKEN`.
+
 ```bash
 cd bot && npx wrangler deploy
+```
+
+```bash
+cd api && npx wrangler deploy --env=""
 ```
 
 Exchange rates: [Frankfurter](https://frankfurter.dev), with

@@ -1,10 +1,12 @@
-// In-memory stand-in for D1 on top of node:sqlite.
-import { readFileSync } from "node:fs";
+// In-memory stand-in for D1 on top of node:sqlite, built from the real migrations.
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-export function createDatabase() {
+const MIGRATIONS = new URL("../../../migrations/", import.meta.url);
+
+export function createDatabase(migrations = Infinity) {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  for (const file of readdirSync(MIGRATIONS).sort().slice(0, migrations)) sqlite.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
   return {
     prepare(sql: string) {
       const statement = sqlite.prepare(sql);
