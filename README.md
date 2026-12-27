@@ -47,24 +47,33 @@ Open http://localhost:5173 and sign in with `local-test-token`.
 
 ## Deploy
 
-Apply new migrations to the production database first (back it up before that):
+The web application and the API are one worker, `expenses-api`. It shares the database with the bot.
+
+First back up the database and apply new migrations:
 
 ```bash
-cd api && npx wrangler d1 export expenses --remote --output=../backup.sql
+cd api && npx wrangler d1 export expenses --remote --env="" --output=../backup.sql
 ```
 
 ```bash
-cd api && npx wrangler d1 migrations apply expenses --remote
+cd api && npx wrangler d1 migrations apply expenses --remote --env=""
 ```
 
-Then deploy. The API also needs a secret, set once with `npx wrangler secret put API_TOKEN`.
+Then deploy the application (from the project root) and the bot:
+
+```bash
+npm run app:deploy
+```
 
 ```bash
 cd bot && npx wrangler deploy
 ```
 
+Once, after the first deploy, set the access token. Use a long random one, `openssl rand -hex 32`
+makes it. Until it is set the API answers 401 to everything.
+
 ```bash
-cd api && npx wrangler deploy --env=""
+cd api && npx wrangler secret put API_TOKEN --env=""
 ```
 
 Exchange rates: [Frankfurter](https://frankfurter.dev), with

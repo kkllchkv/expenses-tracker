@@ -12,6 +12,13 @@ migrations_dir = "../migrations"
 [vars]
 DEFAULT_CURRENCY = "VND"
 
+# The web application is served by the same worker. Build it first: npm run web:build
+# API addresses always go to the worker, any other unknown address gets the application.
+[assets]
+directory = "../web/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/test/*"]
+
 # Test environment: its own worker and database. TEST_MODE opens /test/* and must never be set above.
 [env.test]
 name = "expenses-api-test"
