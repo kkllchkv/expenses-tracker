@@ -7,6 +7,7 @@ application with a JSON API is next.
 core/               pure logic: parsing, money, dates, reports, exchange rates
 db/                 SQL queries shared by the bot and the API
 api/                JSON API (Hono), described by /api/openapi.json
+web/                web application (React), inspired by Spendee
 bot/                Telegram bot: commands and message formatting
 migrations/         database schema
 docs/requirements/  expected behavior, referenced by tests as REQ-...
@@ -33,6 +34,16 @@ npm run api:dev
 
 It starts a test environment on http://localhost:8787 with its own local database, the token
 `local-test-token` and the helpers from REQ-API-006.
+
+## Run the web application locally
+
+Start the API, then in a second terminal:
+
+```bash
+npm run web:dev
+```
+
+Open http://localhost:5173 and sign in with `local-test-token`.
 
 ## Deploy
 

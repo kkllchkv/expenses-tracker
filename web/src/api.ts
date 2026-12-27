@@ -1,0 +1,67 @@
+// Every request of the application.
+import type { Currency } from "../../core/src/index.ts";
+import type { Expense, Rate } from "./logic.ts";
+
+const TOKEN_KEY = "expenses-token";
+
+export const token = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (value: string) => localStorage.setItem(TOKEN_KEY, value),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface Report {
+  from: string;
+  to: string;
+  currency: Currency | null;
+  groups: {
+    currency: Currency;
+    total: number;
+    averagePerDay: number | null;
+    categories: { category: string; total: number; share: number }[];
+  }[];
+  rates: Rate[];
+}
+
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (handler: () => void) => {
+  onUnauthorized = handler;
+};
+
+async function request<T>(path: string, init: RequestInit = {}, bearer = token.get()): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer ?? ""}` },
+  });
+  if (response.status === 204) return undefined as T;
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && bearer === token.get()) onUnauthorized();
+    throw new ApiError(response.status, body?.error?.message ?? "The server does not answer");
+  }
+  return body as T;
+}
+
+const query = (params: Record<string, string | number | undefined>) => {
+  const entries = Object.entries(params).filter(([, value]) => value !== undefined && value !== "");
+  return entries.length ? `?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)]))}` : "";
+};
+
+export const api = {
+  check: (bearer: string) => request("/expenses?limit=1", {}, bearer),
+  list: (filter: { from?: string; to?: string; limit?: number }) =>
+    request<{ items: Expense[] }>(`/expenses${query(filter)}`),
+  create: (body: object) => request<Expense>("/expenses", { method: "POST", body: JSON.stringify(body) }),
+  remove: (id: number) => request<void>(`/expenses/${id}`, { method: "DELETE" }),
+  clearToday: () => request<{ deleted: number }>("/expenses/today", { method: "DELETE" }),
+  report: (period: "day" | "week" | "month", currency?: Currency) =>
+    request<Report>(`/reports/${period}${query({ currency })}`),
+};

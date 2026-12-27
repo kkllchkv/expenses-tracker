@@ -9,3 +9,4 @@ node_modules/
 # drafts for the separate QA repository
 qa-drafts/
 backup*.sql
+dist/
