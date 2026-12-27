@@ -1,0 +1,12 @@
+name = "expenses-bot"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "expenses"
+database_id = "0e87edb9-bbde-425e-91bc-869265c5151e"
+
+[vars]
+# Валюта для новых записей без указания валюты: VND, RUB, USD, EUR, THB
+DEFAULT_CURRENCY = "VND"
