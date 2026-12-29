@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CATEGORY_IDS, categorize } from "../src/categories.ts";
+import { categorize, categoryName, listCategories } from "../src/categories.ts";
 
 describe("REQ-ENTRY-006 categorize", () => {
   const cases: [string, string][] = [
@@ -30,10 +30,32 @@ describe("REQ-ENTRY-006 categorize", () => {
     it(`${text} -> ${category}`, () => assert.equal(categorize(text), category));
   }
 
-  it("has the categories of the requirement", () => {
-    assert.deepEqual([...CATEGORY_IDS].sort(), [
-      "drinks", "eating-out", "delivery", "entertainment", "gifts", "groceries", "health", "home", "other",
+  const own = [{ id: "custom-2", name: "Кошка" }, { id: "custom-1", name: "Board games" }];
+
+  it("finds an own category by its whole name, before the dictionary", () => {
+    assert.equal(categorize("корм кошка", own), "custom-2");
+    assert.equal(categorize("board GAMES and coffee", own), "custom-1");
+    assert.equal(categorize("кошкам кофе", own), "drinks");
+  });
+
+  it("ignores an own name without letters or digits", () => {
+    assert.equal(categorize("хз что", [{ id: "custom-1", name: "!!!" }]), "other");
+  });
+});
+
+describe("REQ-CATEGORY-001 list", () => {
+  it("puts own categories first and never offers other", () => {
+    const ids = listCategories([{ id: "custom-1", name: "Cat" }]).map((category) => category.id);
+    assert.equal(ids[0], "custom-1");
+    assert.deepEqual(ids.slice(1).sort(), [
+      "delivery", "drinks", "eating-out", "entertainment", "gifts", "groceries", "health", "home",
       "subscriptions", "transport",
-    ].sort());
+    ]);
+  });
+
+  it("names own, built in and missing categories", () => {
+    assert.equal(categoryName("custom-1", "ru", [{ id: "custom-1", name: "Cat" }]), "Cat");
+    assert.equal(categoryName("drinks", "ru"), "Напитки");
+    assert.equal(categoryName("other"), "Uncategorized");
   });
 });

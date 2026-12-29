@@ -1,5 +1,5 @@
 // Pure logic of the web application, without React.
-import { countDays, mondayOf, parseExpense, scale, type Currency } from "../../core/src/index.ts";
+import { countDays, CURRENCY_CODES, isRealDay, mondayOf, parseExpense, scale, type Currency } from "../../core/src/index.ts";
 
 export interface Expense {
   id: number;
@@ -64,6 +64,14 @@ export function groupByDay(records: Expense[]): [string, Expense[]][] {
   return [...days];
 }
 
+// Currencies are never added together. In the order of CURRENCY_CODES.
+export function totalsByCurrency(records: Expense[]): { currency: Currency; total: number }[] {
+  return CURRENCY_CODES.flatMap((currency) => {
+    const own = records.filter((record) => record.currency === currency);
+    return own.length ? [{ currency, total: own.reduce((sum, record) => sum + record.amount, 0) }] : [];
+  });
+}
+
 export type ReportPeriod = "day" | "week" | "month";
 
 export function chartRange(period: ReportPeriod, today: string): { from: string; to: string } {
@@ -102,6 +110,6 @@ export function checkExpense(form: ExpenseForm) {
   const errors: FormErrors = {};
   if (amount === null) errors.amount = "Enter an amount, for example 50000 or 50k";
   if (!form.category) errors.category = "Choose a category";
-  if (!form.day) errors.day = "Choose a date";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.day) || !isRealDay(form.day)) errors.day = "Choose a date";
   return Object.keys(errors).length ? { errors } : { expense: { ...form, amount: amount! } };
 }

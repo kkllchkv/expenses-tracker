@@ -25,6 +25,12 @@ body {
   .segmented { @apply flex rounded-full border border-line bg-panel p-1; }
   .segmented button { @apply cursor-pointer rounded-full px-4 py-1.5 text-sm font-semibold text-muted; }
   .segmented button[aria-pressed="true"] { @apply bg-field text-white; }
+  .input[aria-invalid="true"], .amount[data-invalid="true"] { @apply outline-1 outline-danger; }
+  .amount { @apply flex cursor-text items-center justify-center gap-2 overflow-hidden rounded-2xl bg-field px-4 py-4 text-4xl font-bold tabular-nums; }
+  .amount:focus-within { @apply outline-2 outline-white; }
+  .chip { @apply cursor-pointer rounded-full border border-line bg-field px-3.5 py-1.5 text-sm; }
+  .chip:has(:checked) { @apply border-accent bg-accent font-semibold; }
+  .chip:has(:focus-visible) { @apply outline-2 outline-offset-2 outline-white; }
   .input { @apply w-full rounded-xl bg-field px-3 py-2.5; }
   /* Safari ignores rounding and padding of a native select, so it gets its own arrow. */
   .select {
@@ -33,10 +39,19 @@ body {
     background-position: right 0.8rem center;
     background-size: 0.7rem;
   }
-  input[type="date"].input { @apply min-h-11 cursor-pointer appearance-none; }
+  /* Safari shows no calendar icon, so every browser gets the same one. */
+  /* Safari draws a square focus ring around a native select. */
+  .select:focus-visible { @apply outline-2 outline-offset-1 outline-white; }
+  input[type="date"].input {
+    @apply min-h-11 cursor-pointer appearance-none bg-no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b8f97' stroke-width='1.4'%3E%3Crect x='2' y='3' width='12' height='11' rx='2'/%3E%3Cpath d='M2 7h12M5 1v3M11 1v3'/%3E%3C/svg%3E");
+    background-position: right 0.8rem center;
+    background-size: 1.1rem;
+  }
+  input[type="date"].input::-webkit-calendar-picker-indicator { @apply opacity-0; }
   .label { @apply mb-1 block text-sm text-muted; }
   .error { @apply block text-sm text-danger; }
-  .nav { @apply flex-1 cursor-pointer rounded-xl px-3 py-2.5 text-center font-semibold md:flex-none md:text-left; }
+  .nav { @apply flex-auto cursor-pointer rounded-xl px-1.5 py-2.5 text-center text-sm font-semibold whitespace-nowrap md:flex-none md:px-3 md:text-left md:text-base; }
   .nav[aria-current="page"] { @apply bg-field; }
   .dialog { @apply m-auto w-[min(26rem,calc(100vw-2rem))] text-white backdrop:bg-black/70; }
 }

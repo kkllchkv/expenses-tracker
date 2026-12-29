@@ -104,14 +104,15 @@ describe("REQ-API-003 adding", () => {
     ["a line without an amount", { text: "coffee" }, "invalid_format"],
     ["a shortened amount", { text: "coffee 50.000đ" }, "invalid_format"],
     ["a date that does not exist", { text: "coffee 50k 2026-02-30" }, "invalid_date"],
-    ["a zero amount", { category: "other", amount: 0 }, "validation_error"],
-    ["a fractional amount", { category: "other", amount: 1.5 }, "validation_error"],
-    ["an amount as a string", { category: "other", amount: "100" }, "validation_error"],
+    ["a zero amount", { category: "drinks", amount: 0 }, "validation_error"],
+    ["a fractional amount", { category: "drinks", amount: 1.5 }, "validation_error"],
+    ["an amount as a string", { category: "drinks", amount: "100" }, "validation_error"],
     ["an empty category", { category: "  ", amount: 1 }, "validation_error"],
+    ["no category by hand", { category: "other", amount: 1 }, "validation_error"],
     ["a category outside the list", { category: "taxi", amount: 1 }, "validation_error"],
-    ["an unknown currency", { category: "other", amount: 1, currency: "GBP" }, "validation_error"],
-    ["an unknown field", { category: "other", amount: 1, tag: "a" }, "validation_error"],
-    ["a wrong day", { category: "other", amount: 1, day: "2026-02-30" }, "validation_error"],
+    ["an unknown currency", { category: "drinks", amount: 1, currency: "GBP" }, "validation_error"],
+    ["an unknown field", { category: "drinks", amount: 1, tag: "a" }, "validation_error"],
+    ["a wrong day", { category: "drinks", amount: 1, day: "2026-02-30" }, "validation_error"],
     ["an empty body", {}, "validation_error"],
   ];
   for (const [name, body, code] of invalid) {
@@ -140,6 +141,13 @@ describe("REQ-API-004 records", () => {
     assert.deepEqual(await notes("?limit=1"), ["b"]);
   });
 
+  it("filters by category together with dates", async () => {
+    await seed({ category: "drinks", note: "d", amount: 4, day: "2026-12-20" });
+    assert.deepEqual(await notes("?category=drinks"), ["d"]);
+    assert.deepEqual(await notes("?category=other&from=2026-12-20"), ["b", "c"]);
+    assert.deepEqual(await notes("?category=nope"), []);
+  });
+
   it("rejects a wrong limit", async () => {
     for (const limit of ["0", "501", "abc"]) {
       assert.equal((await call("GET", `/api/expenses?limit=${limit}`)).status, 422);
@@ -151,6 +159,17 @@ describe("REQ-API-004 records", () => {
     assert.equal((await call("DELETE", "/api/expenses/1")).status, 204);
     assert.equal((await call("GET", "/api/expenses/1")).status, 404);
     assert.equal((await call("DELETE", "/api/expenses/1")).status, 404);
+  });
+
+  it("changes the category", async () => {
+    const response = await call("PATCH", "/api/expenses/1", { body: { category: "drinks" } });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.category, "drinks");
+    assert.equal(response.body.note, "a");
+    assert.equal((await call("PATCH", "/api/expenses/99", { body: { category: "drinks" } })).status, 404);
+    for (const category of ["other", "nope"]) {
+      assert.equal((await call("PATCH", "/api/expenses/1", { body: { category } })).status, 422);
+    }
   });
 
   it("clears today only", async () => {
@@ -215,6 +234,44 @@ describe("REQ-API-005 reports", () => {
       assert.equal((await call("GET", `/api/reports/${path}`)).status, 422);
     });
   }
+});
+
+describe("REQ-API-007 categories", () => {
+  const create = (name: unknown) => call("POST", "/api/categories", { body: { name } });
+  const list = async () => (await call("GET", "/api/categories")).body.items;
+
+  it("adds a category that expenses can use", async () => {
+    const response = await create("  Cat ");
+    assert.equal(response.status, 201);
+    assert.deepEqual(response.body, { id: "custom-1", name: "Cat", custom: true });
+    assert.deepEqual((await list())[0], response.body);
+    assert.equal((await list()).length, 11);
+    assert.equal((await add({ category: "custom-1", amount: 1 })).status, 201);
+  });
+
+  it("rejects a used, empty or long name", async () => {
+    const used = await create("drinks");
+    assert.equal(used.status, 409);
+    assert.equal(used.body.error.code, "duplicate_category");
+    for (const name of ["  ", "x".repeat(41), 5]) assert.equal((await create(name)).status, 422);
+  });
+
+  it("removes an unused own category only", async () => {
+    await create("Cat");
+    await add({ category: "custom-1", amount: 1 });
+    const used = await call("DELETE", "/api/categories/custom-1");
+    assert.equal(used.status, 409);
+    assert.equal(used.body.error.code, "category_in_use");
+    await call("DELETE", "/api/expenses/1");
+    assert.equal((await call("DELETE", "/api/categories/custom-1")).status, 204);
+    assert.equal((await call("DELETE", "/api/categories/drinks")).status, 404);
+  });
+
+  it("is cleared by the test reset", async () => {
+    await create("Cat");
+    await call("POST", "/test/reset");
+    assert.equal((await list()).length, 10);
+  });
 });
 
 describe("REQ-API-006 test environment", () => {

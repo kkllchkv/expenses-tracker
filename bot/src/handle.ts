@@ -22,7 +22,7 @@ import {
   type Database,
   type ExpenseRow,
 } from "../../db/src/expenses.ts";
-import { classify } from "../../db/src/categories.ts";
+import { classify, customCategories } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
 import { formatReport, formatRow } from "./format.ts";
 
@@ -63,7 +63,8 @@ async function summary(db: Database, title: string, { records, ...period }: Peri
   if (loaded.status === "empty") return `${title}: трат нет.`;
   if (loaded.status === "rates_unavailable") return "Не получилось узнать курс валют, попробуй чуть позже.";
   const { report, days, sources, rates } = loaded;
-  return formatReport(title, report, { records, days, target: period.target, sources, rates });
+  const own = await customCategories(db);
+  return formatReport(title, report, { records, days, target: period.target, sources, rates, own });
 }
 
 // Records of one day with their report.
@@ -127,7 +128,9 @@ export async function handle(
 
   if (command === "list") {
     const results = await listExpenses(db, { limit: 20 });
-    return results.length ? results.reverse().map(formatRow).join("\n") : "Трат пока нет.";
+    if (!results.length) return "Трат пока нет.";
+    const own = await customCategories(db);
+    return results.reverse().map((row) => formatRow(row, own)).join("\n");
   }
 
   if (command === "delete") {
@@ -158,5 +161,7 @@ export async function handle(
   const row = await insertExpense(db, expense, updateId);
   if (!row) return "Уже записано.";
   const when = day === today ? "" : `, за ${day}`;
-  return `Записал #${row.id}: ${formatMoney(amount, currency)}, ${categoryName(category, "ru")}: ${note}${when}`;
+  const name = categoryName(category, "ru", await customCategories(db));
+  const hint = category === "other" ? ". Категорию можно выбрать в приложении." : "";
+  return `Записал #${row.id}: ${formatMoney(amount, currency)}, ${name}: ${note}${when}${hint}`;
 }

@@ -1,4 +1,4 @@
-// Every SQL query of the application. Used by the bot and the API.
+// SQL queries of the expenses table. Used by the bot and the API.
 import type { CategorySum, Currency, NewExpense } from "../../core/src/index.ts";
 
 // The part of D1 we use.
@@ -40,11 +40,14 @@ export async function categoryOfNote(db: Database, note: string): Promise<string
 // Newest first.
 export async function listExpenses(
   db: Database,
-  filter: { from?: string; to?: string; limit: number },
+  filter: { from?: string; to?: string; category?: string; limit: number },
 ): Promise<ExpenseRow[]> {
+  const { from = "0000-00-00", to = "9999-99-99", category = null, limit } = filter;
   const { results } = await db
-    .prepare(`SELECT ${COLUMNS} FROM expenses WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC LIMIT ?`)
-    .bind(filter.from ?? "0000-00-00", filter.to ?? "9999-99-99", filter.limit)
+    .prepare(
+      `SELECT ${COLUMNS} FROM expenses WHERE day BETWEEN ? AND ? AND category = COALESCE(?, category) ORDER BY day DESC, id DESC LIMIT ?`,
+    )
+    .bind(from, to, category, limit)
     .all();
   return results;
 }
@@ -56,6 +59,11 @@ export async function expensesOfDay(db: Database, day: string): Promise<ExpenseR
 
 export async function findExpense(db: Database, id: number): Promise<ExpenseRow | null> {
   return db.prepare(`SELECT ${COLUMNS} FROM expenses WHERE id = ?`).bind(id).first();
+}
+
+// Null when there is no such record.
+export async function setCategory(db: Database, id: number, category: string): Promise<ExpenseRow | null> {
+  return db.prepare(`UPDATE expenses SET category = ? WHERE id = ? RETURNING ${COLUMNS}`).bind(category, id).first();
 }
 
 export async function deleteExpense(db: Database, id: number): Promise<boolean> {

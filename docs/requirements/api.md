@@ -21,6 +21,8 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 | 400 | `bad_request` | The body is not valid JSON |
 | 401 | `unauthorized` | No valid token |
 | 404 | `not_found` | Unknown address or record |
+| 409 | `duplicate_category` | The category name is already in use |
+| 409 | `category_in_use` | Records use the category to remove |
 | 422 | `validation_error` | Wrong or unknown field, wrong type, date that does not exist |
 | 422 | `invalid_format`, `invalid_date` | The text line cannot be read |
 | 503 | `rates_unavailable` | No exchange rate source answers |
@@ -30,15 +32,17 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 `POST /api/expenses` takes either a text line (`{"text": "coffee 50k"}`, rules of REQ-ENTRY) or fields
 (`category`, `amount` in minor units, optional `currency`, `note`, `day`). It answers 201 with the record.
 
-- With fields, `category` is required and is one of the ids of REQ-ENTRY-006. `note` is the comment.
+- With fields, `category` is required and is the id of a built in or own category, never `other`. `note` is the comment.
 - With a text line the category is chosen by REQ-ENTRY-006.
 - Amount is a positive integer.
 - Without `day` the expense belongs to today; without `currency` the default currency is used.
 
 ## REQ-API-004: Records
 
-- `GET /api/expenses` lists newest first. Optional `from`, `to` (inclusive) and `limit` (1-500, default 50).
+- `GET /api/expenses` lists newest first. Optional `from`, `to` (inclusive), `category` (an id, `other`
+  included) and `limit` (1-500, default 50).
 - `GET /api/expenses/{id}` returns one record, `DELETE /api/expenses/{id}` removes it (204).
+- `PATCH /api/expenses/{id}` with `{"category": "..."}` changes the category and returns the record.
 - `DELETE /api/expenses/today` removes all records of today and returns their number.
 
 ## REQ-API-005: Reports
@@ -54,9 +58,16 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 Exists only where test mode is switched on. Elsewhere these addresses give 404 and the headers
 are ignored.
 
-- `POST /test/reset` removes all records (204).
+- `POST /test/reset` removes all records and own categories (204).
 - `POST /test/expenses` saves a record from exact fields, `day` and `currency` included (201).
+  Here the category may be `other`.
 - Header `X-Test-Now: 2026-12-27T12:00:00+07:00` sets the current time of the request.
 - Exchange rates are fixed, never live. Per 1 RUB: VND 315, USD 0.012, EUR 0.011, THB 0.39.
 - Header `X-Test-Rates: down` makes the rate sources unavailable.
 - Test mode uses its own database and needs the same token check.
+
+## REQ-API-007: Categories
+
+- `GET /api/categories` lists `id`, `name` and `custom`, in the order of REQ-CATEGORY-001, without `other`.
+- `POST /api/categories` with `{"name": "..."}` adds one (201).
+- `DELETE /api/categories/{id}` removes an own one (204). A built in or unknown id gives 404.

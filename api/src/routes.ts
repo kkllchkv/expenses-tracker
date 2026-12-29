@@ -1,6 +1,6 @@
 // Public API: one route definition and one handler per operation.
 import { createRoute, type OpenAPIHono, type z } from "@hono/zod-openapi";
-import { mondayOf, monthRange, parseEntry, type Currency, type NewExpense } from "../../core/src/index.ts";
+import { listCategories, mondayOf, monthRange, parseEntry, type Currency, type NewExpense } from "../../core/src/index.ts";
 import {
   deleteDay,
   deleteExpense,
@@ -8,9 +8,10 @@ import {
   findExpense,
   insertExpense,
   listExpenses,
+  setCategory,
   type ExpenseRow,
 } from "../../db/src/expenses.ts";
-import { classify } from "../../db/src/categories.ts";
+import { addCategory, classify, customCategories, isAvailable, removeCategory } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
 import { apiError, ratesFor, today, type AppContext, type Env } from "./context.ts";
 import * as schemas from "./schemas.ts";
@@ -60,12 +61,51 @@ const read = createRoute({
   responses: { 200: json(schemas.expense, "The record"), ...notFound, ...failures },
 });
 
+const changeCategory = createRoute({
+  method: "patch",
+  path: "/api/expenses/{id}",
+  security,
+  request: {
+    params: schemas.idParam,
+    body: { required: true, content: { "application/json": { schema: schemas.categoryChange } } },
+  },
+  responses: { 200: json(schemas.expense, "The changed record"), ...notFound, ...failures },
+});
+
 const remove = createRoute({
   method: "delete",
   path: "/api/expenses/{id}",
   security,
   request: { params: schemas.idParam },
   responses: { 204: { description: "Removed" }, ...notFound, ...failures },
+});
+
+const categories = createRoute({
+  method: "get",
+  path: "/api/categories",
+  security,
+  responses: { 200: json(schemas.categoryList, "Own ones first"), ...failures },
+});
+
+const createCategory = createRoute({
+  method: "post",
+  path: "/api/categories",
+  security,
+  request: { body: { required: true, content: { "application/json": { schema: schemas.newCategory } } } },
+  responses: { 201: json(schemas.category, "Added"), 409: json(schemas.error, "The name is in use"), ...failures },
+});
+
+const deleteCategory = createRoute({
+  method: "delete",
+  path: "/api/categories/{id}",
+  security,
+  request: { params: schemas.categoryParam },
+  responses: {
+    204: { description: "Removed" },
+    409: json(schemas.error, "Records use the category"),
+    ...notFound,
+    ...failures,
+  },
 });
 
 const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
@@ -80,6 +120,8 @@ const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
       ...failures,
     },
   });
+
+const unknownCategory = apiError("validation_error", "category: No such category");
 
 async function reportResponse(
   c: AppContext,
@@ -121,6 +163,7 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
       }
       expense = await classify(c.env.DB, entry.expense);
     } else {
+      if (!(await isAvailable(c.env.DB, body.category))) return c.json(unknownCategory, 422);
       expense = {
         category: body.category,
         amount: body.amount,
@@ -140,6 +183,29 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   app.openapi(read, async (c) => {
     const row = await findExpense(c.env.DB, c.req.valid("param").id);
     return row ? c.json(row, 200) : c.json(apiError("not_found", "No such record"), 404);
+  });
+
+  app.openapi(changeCategory, async (c) => {
+    const { category } = c.req.valid("json");
+    if (!(await isAvailable(c.env.DB, category))) return c.json(unknownCategory, 422);
+    const row = await setCategory(c.env.DB, c.req.valid("param").id, category);
+    return row ? c.json(row, 200) : c.json(apiError("not_found", "No such record"), 404);
+  });
+
+  app.openapi(categories, async (c) => c.json({ items: listCategories(await customCategories(c.env.DB)) }, 200));
+
+  app.openapi(createCategory, async (c) => {
+    const added = await addCategory(c.env.DB, c.req.valid("json").name);
+    return added
+      ? c.json({ ...added, custom: true }, 201)
+      : c.json(apiError("duplicate_category", "This category already exists"), 409);
+  });
+
+  app.openapi(deleteCategory, async (c) => {
+    const result = await removeCategory(c.env.DB, c.req.valid("param").id);
+    if (result === "removed") return c.body(null, 204);
+    if (result === "used") return c.json(apiError("category_in_use", "Some records use this category"), 409);
+    return c.json(apiError("not_found", "No such category"), 404);
   });
 
   app.openapi(remove, async (c) => {

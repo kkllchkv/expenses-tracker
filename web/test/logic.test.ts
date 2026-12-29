@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chartRange, checkExpense, convert, formatAmount, groupByDay, periodRange, readAmount, sumByDay } from "../src/logic.ts";
+import { chartRange, checkExpense, convert, formatAmount, groupByDay, periodRange, totalsByCurrency, readAmount, sumByDay } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -63,6 +63,13 @@ describe("grouping", () => {
   });
 });
 
+describe("REQ-UI-005 day totals", () => {
+  it("adds up each currency separately, dong first", () => {
+    const records = [record(1, "2026-12-27", 450, "USD"), record(2, "2026-12-27", 2), record(3, "2026-12-27", 3)];
+    assert.deepEqual(totalsByCurrency(records), [{ currency: "VND", total: 5 }, { currency: "USD", total: 450 }]);
+  });
+});
+
 describe("REQ-UI-006 chart range", () => {
   it("shows the last 7 days for today and week", () => {
     for (const period of ["day", "week"] as const) {
@@ -80,6 +87,12 @@ describe("expense form", () => {
 
   it("turns valid fields into a request", () => {
     assert.deepEqual(checkExpense(form), { expense: { ...form, amount: 50_000 } });
+  });
+
+  it("rejects a date that does not exist or has a long year", () => {
+    for (const day of ["", "2026-02-30", "20266-12-29"]) {
+      assert.deepEqual(Object.keys(checkExpense({ ...form, day }).errors!), ["day"]);
+    }
   });
 
   it("names every wrong field", () => {

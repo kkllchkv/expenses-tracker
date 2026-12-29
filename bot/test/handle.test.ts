@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { handle } from "../src/handle.ts";
 import worker from "../src/index.ts";
+import { addCategory } from "../../db/src/categories.ts";
 import { createDatabase } from "../../db/src/testing/d1.ts";
 
 const date = Date.UTC(2026, 11, 27, 5) / 1000; // 2026-12-27, noon in Vietnam
@@ -24,6 +25,17 @@ describe("handle", () => {
     await send("кокосовая вода 15к");
     assert.equal(await send("/list"), "#1 2026-12-27  15 000 ₫  Напитки: кокосовая вода");
     assert.match(await send("/today"), /ТРАТЫ:\nНапитки: 15 000 ₫ \(100%\)/);
+  });
+
+  it("says when no category fits", async () => {
+    assert.equal(await send("хз что 50к"), "Записал #1: 50 000 ₫, Без категории: хз что. Категорию можно выбрать в приложении.");
+  });
+
+  it("uses own categories by name", async () => {
+    await addCategory(db, "Кошка");
+    assert.equal(await send("кошка 50к"), "Записал #1: 50 000 ₫, Кошка: кошка");
+    assert.match(await send("/today"), /ТРАТЫ:\nКошка: 50 000 ₫/);
+    assert.match(await send("/list"), /Кошка: кошка$/);
   });
 
   it("does not save a repeated update twice", async () => {

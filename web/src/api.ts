@@ -1,5 +1,5 @@
 // Every request of the application.
-import type { Currency } from "../../core/src/index.ts";
+import type { Category, Currency } from "../../core/src/index.ts";
 import type { Expense, Rate } from "./logic.ts";
 
 const TOKEN_KEY = "expenses-token";
@@ -17,6 +17,8 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+export type OwnedCategory = Category & { custom: boolean };
 
 export interface Report {
   from: string;
@@ -57,10 +59,15 @@ const query = (params: Record<string, string | number | undefined>) => {
 
 export const api = {
   check: (bearer: string) => request("/expenses?limit=1", {}, bearer),
-  list: (filter: { from?: string; to?: string; limit?: number }) =>
+  list: (filter: { from?: string; to?: string; category?: string; limit?: number }) =>
     request<{ items: Expense[] }>(`/expenses${query(filter)}`),
   create: (body: object) => request<Expense>("/expenses", { method: "POST", body: JSON.stringify(body) }),
   remove: (id: number) => request<void>(`/expenses/${id}`, { method: "DELETE" }),
+  setCategory: (id: number, category: string) =>
+    request<Expense>(`/expenses/${id}`, { method: "PATCH", body: JSON.stringify({ category }) }),
+  categories: () => request<{ items: OwnedCategory[] }>("/categories"),
+  addCategory: (name: string) => request<OwnedCategory>("/categories", { method: "POST", body: JSON.stringify({ name }) }),
+  removeCategory: (id: string) => request<void>(`/categories/${id}`, { method: "DELETE" }),
   clearToday: () => request<{ deleted: number }>("/expenses/today", { method: "DELETE" }),
   report: (period: "day" | "week" | "month", currency?: Currency) =>
     request<Report>(`/reports/${period}${query({ currency })}`),

@@ -1,4 +1,4 @@
-// The fixed list of categories and the choice of one by the words of an expense (REQ-ENTRY-006).
+// Built in categories and the choice of one by the words of an expense (REQ-ENTRY-006).
 
 // The order matters: the first category with a matching keyword wins.
 // A keyword is the start of a word; with "$" it has to be the whole word.
@@ -13,18 +13,44 @@ const DEFINITIONS = [
   { id: "groceries", label: "Groceries", ru: "Продукты", keywords: "продукт винмарт winmart супермаркет grocer" },
   { id: "entertainment", label: "Entertainment", ru: "Развлечения", keywords: "погулян кино клуб бар$ игры$ movie" },
   { id: "eating-out", label: "Eating out", ru: "Еда вне дома", keywords: "завтрак обед ужин еда$ еду$ кафе ресторан рестик макдональдс mcdonald breakfast lunch dinner pizza пицц" },
-  { id: "other", label: "Other", ru: "Другое", keywords: "" },
+  // Means "no category": only for text lines that fit nothing, never offered for a choice.
+  { id: "other", label: "Uncategorized", ru: "Без категории", keywords: "" },
 ] as const;
 
 export type CategoryId = (typeof DEFINITIONS)[number]["id"];
 
-export const CATEGORY_IDS = DEFINITIONS.map((category) => category.id) as [CategoryId, ...CategoryId[]];
+export interface Category {
+  id: string;
+  name: string;
+}
+
+// The most used ones come first.
+const DISPLAY_ORDER: CategoryId[] = [
+  "drinks", "delivery", "groceries", "transport", "eating-out", "home", "entertainment", "health", "gifts", "subscriptions",
+];
+
+// Every category that can be chosen. Own ones are given newest first and stay in front.
+export function listCategories(own: Category[]): (Category & { custom: boolean })[] {
+  return [
+    ...own.map(({ id, name }) => ({ id, name, custom: true })),
+    ...DISPLAY_ORDER.map((id) => ({ id, name: categoryName(id), custom: false })),
+  ];
+}
+
+const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
 
 const matches = (word: string, keyword: string) =>
   keyword.endsWith("$") ? word === keyword.slice(0, -1) : word.startsWith(keyword);
 
-export function categorize(text: string): CategoryId {
-  const words = text.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+export function categorize(text: string, own: Category[] = []): string {
+  const words = wordsOf(text);
+  const line = ` ${words.join(" ")} `;
+  const named = own.find((category) => {
+    const name = wordsOf(category.name).join(" ");
+    return name && line.includes(` ${name} `);
+  });
+  if (named) return named.id;
+
   const found = DEFINITIONS.find((category) =>
     category.keywords.split(" ").some((keyword) => keyword && words.some((word) => matches(word, keyword))),
   );
@@ -32,7 +58,13 @@ export function categorize(text: string): CategoryId {
 }
 
 // An unknown id is shown as it is.
-export function categoryName(id: string, language: "en" | "ru" = "en"): string {
+export function categoryName(id: string, language: "en" | "ru" = "en", own: Category[] = []): string {
   const found = DEFINITIONS.find((category) => category.id === id);
-  return found ? (language === "ru" ? found.ru : found.label) : id;
+  if (found) return language === "ru" ? found.ru : found.label;
+  return own.find((category) => category.id === id)?.name ?? id;
+}
+
+// Whether a built in category has this name, in any letter case.
+export function isBuiltInName(name: string): boolean {
+  return DEFINITIONS.some((category) => [category.label, category.ru].some((used) => used.toLowerCase() === name.toLowerCase()));
 }

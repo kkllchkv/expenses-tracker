@@ -13,28 +13,39 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 
 ## REQ-UI-002: Layout
 
-- A sidebar with "Home", "Transactions" and "Sign out"; the current page is highlighted.
-- "Add expense" is on every page, also opened by the `N` key when no field has focus.
+- A sidebar with "Home", "Transactions", "Categories" and "Sign out"; the current page is highlighted.
+- "Add expense" is on Home; Transactions has its own form. The `N` key opens the
+  window on every page when no field has focus.
 - On narrow screens the sidebar becomes a bar at the bottom.
 
 ## REQ-UI-003: Add expense
 
 - Fields: amount, category (a list, nothing chosen at first), comment, currency (default VND), date (default today).
 - Amount is typed in whole units (`4.50` USD, `50000` VND) and follows REQ-ENTRY-002.
-- Amount and category are required. Errors appear next to the field and nothing is saved.
+- Everything except the comment is required. Errors appear next to the field and nothing is saved. An error
+  disappears when its field is changed.
 - After saving, the window closes and the page shows the new record.
 
-## REQ-UI-004: Quick add
+## REQ-UI-004: Form on Transactions
 
-- On Transactions a row with "Category", "Comment", "Amount", currency and "Date" adds an expense without opening a window.
+- Amount with the symbol of the chosen currency, category, comment, date, currency and "Add". The page
+  opens with this form and no records.
+- Categories are buttons in the order of REQ-CATEGORY-001, 10 at most. "More" unfolds the rest.
 - Date is today by default, a click opens the calendar. Currency is VND by default.
-- Amount and category rules and errors are the same as in REQ-UI-003.
-- On success the fields return to their defaults. On an error the values stay.
+- Rules and errors are the same as in REQ-UI-003.
+- On success the fields return to their defaults and a message names the saved category and amount.
+  On an error the values stay.
 
-## REQ-UI-005: Transactions
+## REQ-UI-005: History
 
-- Records grouped by day, newest day first, with category, comment and amount.
+- Hidden until "Show history" is pressed; "Hide history" closes it.
+- One folded row per day, newest first, with the date and the total per currency. A click shows the
+  records of the day with category, comment and amount.
+- A record without a category has a list to choose one.
 - Period filter: this week, this month (default), previous month, all time.
+- Category filter: all (default), any category or "Uncategorized". With a category chosen the days are
+  unfolded, totals count only its records, and a line shows their number and sum. "Delete today's records"
+  is hidden, because it ignores the filter.
 - Deleting a record asks for confirmation. "Delete today's records" asks too and names the number.
 - A period without records shows "No transactions".
 
@@ -49,6 +60,12 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
   with the rates used.
 - Without rates an error message is shown instead of converted numbers.
 - A period without expenses shows zero and "No expenses", not an error.
+
+## REQ-UI-008: Categories
+
+- A field "New category" with "Add", the list of own categories and the list of built in ones.
+- A new category appears in every form at once.
+- An empty or used name shows an error. An own category in use is not removed, the reason is shown.
 
 ## REQ-UI-007: Testability
 

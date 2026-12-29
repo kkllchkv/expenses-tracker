@@ -1,6 +1,6 @@
 // Shapes of requests and responses. The OpenAPI document is generated from them.
 import { z } from "@hono/zod-openapi";
-import { CATEGORY_IDS, CURRENCY_CODES, isRealDay } from "../../core/src/index.ts";
+import { CURRENCY_CODES, isRealDay } from "../../core/src/index.ts";
 
 const day = z
   .string()
@@ -12,10 +12,13 @@ const currency = z.enum(CURRENCY_CODES);
 // Minor units: dong for VND, hundredths for other currencies.
 const amount = z.number().int().positive();
 
+// Whether the id exists is checked in the handler: own categories are in the database.
+const categoryId = z.string().min(1).openapi({ example: "drinks", description: "An id from GET /api/categories" });
+
 export const textExpense = z.strictObject({ text: z.string().min(1).max(500).openapi({ example: "coffee 50k" }) });
 
 export const fieldsExpense = z.strictObject({
-  category: z.enum(CATEGORY_IDS),
+  category: categoryId,
   amount,
   currency: currency.optional(),
   note: z.string().max(500).optional(),
@@ -30,6 +33,12 @@ export const expense = z
 
 export const expenseList = z.strictObject({ items: z.array(expense) }).openapi("ExpenseList");
 export const deleted = z.strictObject({ deleted: z.number().int() }).openapi("Deleted");
+
+export const categoryChange = z.strictObject({ category: categoryId }).openapi("CategoryChange");
+export const newCategory = z.strictObject({ name: z.string().trim().min(1).max(40) }).openapi("NewCategory");
+export const category = z.strictObject({ id: z.string(), name: z.string(), custom: z.boolean() }).openapi("Category");
+export const categoryList = z.strictObject({ items: z.array(category) }).openapi("CategoryList");
+export const categoryParam = z.object({ id: z.string() });
 
 export const report = z
   .strictObject({
@@ -58,6 +67,7 @@ export const idParam = z.object({ id: z.coerce.number().int().positive() });
 export const listQuery = z.object({
   from: day.optional(),
   to: day.optional(),
+  category: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(50),
 });
 

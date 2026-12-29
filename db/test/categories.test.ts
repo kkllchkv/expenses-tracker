@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { classify } from "../src/categories.ts";
+import { addCategory, classify, customCategories, removeCategory } from "../src/categories.ts";
 import { insertExpense, listExpenses } from "../src/expenses.ts";
 import { createDatabase } from "../src/testing/d1.ts";
 
@@ -39,5 +39,39 @@ describe("REQ-ENTRY-006 classify", () => {
     const db = createDatabase();
     await insertExpense(db, { ...base, category: "other", note: "кофе" }, null);
     assert.equal((await classify(db, typed("кофе"))).category, "drinks");
+  });
+});
+
+describe("REQ-CATEGORY-001 own categories", () => {
+  it("lists the newest first and uses them for a text line", async () => {
+    const db = createDatabase();
+    await addCategory(db, "Cat");
+    await addCategory(db, "Кофейня");
+    assert.deepEqual(await customCategories(db), [{ id: "custom-2", name: "Кофейня" }, { id: "custom-1", name: "Cat" }]);
+    assert.equal((await classify(db, { ...base, category: "food for cat", note: "" })).category, "custom-1");
+  });
+
+  it("rejects a used name in any letter case", async () => {
+    const db = createDatabase();
+    await addCategory(db, "Кофейня");
+    for (const name of ["кофейня", "DRINKS", "напитки", "uncategorized"]) assert.equal(await addCategory(db, name), null);
+  });
+
+  it("removes only an unused own category", async () => {
+    const db = createDatabase();
+    await addCategory(db, "Cat");
+    await insertExpense(db, { ...base, category: "custom-1", note: "" }, null);
+    assert.equal(await removeCategory(db, "custom-1"), "used");
+    await db.prepare("DELETE FROM expenses").run();
+    assert.equal(await removeCategory(db, "custom-1"), "removed");
+    assert.equal(await removeCategory(db, "custom-1"), "missing");
+    assert.equal(await removeCategory(db, "drinks"), "missing");
+  });
+
+  it("does not give the id of a removed category to a new one", async () => {
+    const db = createDatabase();
+    await addCategory(db, "Cat");
+    await removeCategory(db, "custom-1");
+    assert.equal((await addCategory(db, "Dog"))!.id, "custom-2");
   });
 });

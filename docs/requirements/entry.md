@@ -40,13 +40,22 @@ The same Telegram update delivered twice creates one record.
 
 ## REQ-ENTRY-006: Categories
 
-The list is fixed: `gifts`, `home`, `entertainment`, `groceries`, `health`, `subscriptions`, `delivery`,
-`eating-out`, `transport`, `drinks`, `other`.
+Built in: `gifts`, `home`, `entertainment`, `groceries`, `health`, `subscriptions`, `delivery`,
+`eating-out`, `transport`, `drinks`. The owner adds own categories to them (REQ-CATEGORY-001).
 
 For a text line the category is chosen in this order:
 
-1. The category of the latest record with the same comment, unless it is `other`.
-2. A dictionary of keywords, Russian and English (`core/src/categories.ts`). Delivery wins over food.
-3. `other`.
+1. The category of the latest record with the same comment, unless it had none.
+2. An own category whose whole name is in the text, in any letter case.
+3. A dictionary of keywords, Russian and English (`core/src/categories.ts`). Delivery wins over food.
+4. Nothing fits: the record is saved without a category. It is stored as `other` and shown as
+   "Uncategorized". Nobody can choose it by hand; a real category can be set later.
 
 The bot names the chosen category in its answer.
+
+## REQ-CATEGORY-001: Own categories
+
+- A name is 1 to 40 characters, trimmed. A name already in use, built in ones included, is rejected in
+  any letter case.
+- An own category can be removed only while no record uses it. Built in ones cannot be removed.
+- Order everywhere: own categories first, newest first, then the built in ones.

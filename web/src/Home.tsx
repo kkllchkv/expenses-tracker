@@ -1,17 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { categoryName, CURRENCY_CODES, type CategoryId, type Currency } from "../../core/src/index.ts";
+import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
 import { api, type Report } from "./api.ts";
 import { chartRange, formatAmount, sumByDay, type Expense, type Rate, type ReportPeriod } from "./logic.ts";
 import { today } from "./today.ts";
+import { useCategories } from "./useCategories.ts";
 
-const COLORS: Record<CategoryId, string> = {
-  delivery: "#4c8dff", subscriptions: "#a78bfa", gifts: "#f472b6", health: "#f87171", home: "#a3e635",
-  transport: "#6366f1", drinks: "#22d3ee", groceries: "#2dd4bf", entertainment: "#f5a524",
-  "eating-out": "#fde047", other: "#8b8f97",
-};
-const colorOf = (id: string) => COLORS[id as CategoryId] ?? COLORS.other;
 const PERIODS: [ReportPeriod, string][] = [["day", "Today"], ["week", "Week"], ["month", "Month"]];
 const CAPTIONS = { day: "Spent today", week: "Spent this week", month: "Spent this month" };
 const VISIBLE = 6;
@@ -75,6 +70,7 @@ export function Home() {
 }
 
 function Summary({ period, group }: { period: ReportPeriod; group: Group }) {
+  const { nameOf, colorOf } = useCategories();
   const [expanded, setExpanded] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const money = (value: number) => formatAmount(value, group.currency);
@@ -97,7 +93,7 @@ function Summary({ period, group }: { period: ReportPeriod; group: Group }) {
                 key={item.category}
                 className={`min-w-1 basis-0 transition-opacity ${dim(item.category)}`}
                 style={{ flexGrow: item.total, background: colorOf(item.category) }}
-                title={`${categoryName(item.category)}: ${money(item.total)}`}
+                title={`${nameOf(item.category)}: ${money(item.total)}`}
                 {...hover(item.category)}
               />
             ))}
@@ -111,7 +107,7 @@ function Summary({ period, group }: { period: ReportPeriod; group: Group }) {
                 {...hover(item.category)}
               >
                 <span className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(item.category) }} />
-                <span className="min-w-0 flex-1 truncate">{categoryName(item.category)}</span>
+                <span className="min-w-0 flex-1 truncate">{nameOf(item.category)}</span>
                 <span className="font-semibold">{money(item.total)}</span>
                 <span className="w-10 text-right text-sm text-muted">{item.share}%</span>
               </li>

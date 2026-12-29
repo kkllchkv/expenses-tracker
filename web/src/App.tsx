@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router";
 import { AddExpense } from "./AddExpense.tsx";
 import { setUnauthorizedHandler, token } from "./api.ts";
+import { Categories } from "./Categories.tsx";
 import { Home } from "./Home.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Transactions } from "./Transactions.tsx";
@@ -10,6 +11,7 @@ import { Transactions } from "./Transactions.tsx";
 const PAGES = [
   { path: "/", title: "Home" },
   { path: "/transactions", title: "Transactions" },
+  { path: "/categories", title: "Categories" },
 ];
 
 export function App() {
@@ -54,11 +56,14 @@ export function App() {
       <main className="mx-auto w-full max-w-5xl p-4 md:p-6">
         <header className="mb-5 flex items-center justify-between gap-3">
           <h1 className="text-3xl font-bold">{PAGES.find((page) => page.path === pathname)?.title}</h1>
-          <button className="button" onClick={() => setAdding(true)} aria-keyshortcuts="n">+ Add expense</button>
+          {pathname === "/" && (
+            <button className="button" onClick={() => setAdding(true)} aria-keyshortcuts="n">+ Add expense</button>
+          )}
         </header>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/transactions" element={<Transactions />} />
+          <Route path="/categories" element={<Categories />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

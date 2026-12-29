@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { CATEGORY_IDS, categoryName, CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
+import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
 import { checkExpense, type ExpenseForm, type FormErrors } from "./logic.ts";
 import { today } from "./today.ts";
+import { useCategories } from "./useCategories.ts";
 
 const empty = (): ExpenseForm => ({ amount: "", category: "", currency: "VND", day: today(), note: "" });
 
@@ -13,7 +14,11 @@ export function useExpenseForm(onValid: (expense: object) => void) {
   return {
     form,
     errors,
-    set: (name: keyof ExpenseForm, value: string) => setForm((current) => ({ ...current, [name]: value })),
+    // A changed field loses its error, the next check happens on submit.
+    set: (name: keyof ExpenseForm, value: string) => {
+      setForm((current) => ({ ...current, [name]: value }));
+      setErrors((current) => ({ ...current, [name]: undefined }));
+    },
     reset: () => setForm(empty()),
     submit(event: FormEvent) {
       event.preventDefault();
@@ -49,6 +54,7 @@ export function Field({ state, name, label, prefix, ...input }: FieldProps) {
           className="input"
           value={state.form[name]}
           onChange={(event) => state.set(name, event.target.value)}
+          aria-required="true"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
           // The whole date field opens the calendar, not only its icon.
@@ -70,6 +76,7 @@ function openPicker(input: HTMLInputElement) {
 }
 
 export function CategoryField({ state, prefix }: { state: State; prefix: string }) {
+  const { items } = useCategories();
   const error = state.errors.category;
   const errorId = `${prefix}-category-error`;
   return (
@@ -80,11 +87,12 @@ export function CategoryField({ state, prefix }: { state: State; prefix: string 
           className="input select"
           value={state.form.category}
           onChange={(event) => state.set("category", event.target.value)}
+          aria-required="true"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
         >
           <option value="" disabled>Choose…</option>
-          {CATEGORY_IDS.map((id) => <option key={id} value={id}>{categoryName(id)}</option>)}
+          {items.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
       </label>
       {error && <span id={errorId} className="error">{error}</span>}
@@ -95,7 +103,7 @@ export function CategoryField({ state, prefix }: { state: State; prefix: string 
 export function CommentField({ state }: { state: State }) {
   return (
     <label className="block">
-      <span className="label">Comment</span>
+      <span className="label">Comment (optional)</span>
       <input
         className="input"
         value={state.form.note}
