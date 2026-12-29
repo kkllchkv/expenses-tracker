@@ -30,7 +30,8 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 `POST /api/expenses` takes either a text line (`{"text": "coffee 50k"}`, rules of REQ-ENTRY) or fields
 (`category`, `amount` in minor units, optional `currency`, `note`, `day`). It answers 201 with the record.
 
-- Category is trimmed and stored in lower case, 1 to 100 characters.
+- With fields, `category` is required and is one of the ids of REQ-ENTRY-006. `note` is the comment.
+- With a text line the category is chosen by REQ-ENTRY-006.
 - Amount is a positive integer.
 - Without `day` the expense belongs to today; without `currency` the default currency is used.
 

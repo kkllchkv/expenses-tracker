@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkExpense, convert, formatAmount, groupByDay, periodRange, readAmount, sumByDay } from "../src/logic.ts";
+import { chartRange, checkExpense, convert, formatAmount, groupByDay, periodRange, readAmount, sumByDay } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -50,23 +50,40 @@ describe("grouping", () => {
     );
   });
 
-  it("sums one currency for every day of the month", () => {
-    const days = sumByDay(records, "2026-12", "VND", []);
-    assert.equal(days.length, 31);
-    assert.deepEqual(days[26], { day: "2026-12-27", total: 5 });
-    assert.equal(days[0].total, 0);
+  it("sums one currency for every day of a range", () => {
+    const month = sumByDay(records, "2026-12-01", "2026-12-31", "VND", []);
+    assert.equal(month.length, 31);
+    assert.deepEqual(month[26], { day: "2026-12-27", total: 5 });
+    assert.equal(month[0].total, 0);
+  });
+
+  it("crosses a month border", () => {
+    const days = sumByDay(records, "2026-11-30", "2026-12-01", "USD", []);
+    assert.deepEqual(days, [{ day: "2026-11-30", total: 0 }, { day: "2026-12-01", total: 5 }]);
+  });
+});
+
+describe("REQ-UI-006 chart range", () => {
+  it("shows the last 7 days for today and week", () => {
+    for (const period of ["day", "week"] as const) {
+      assert.deepEqual(chartRange(period, "2026-03-03"), { from: "2026-02-25", to: "2026-03-03" });
+    }
+  });
+
+  it("shows the whole month for month", () => {
+    assert.deepEqual(chartRange("month", "2026-02-10"), { from: "2026-02-01", to: "2026-02-28" });
   });
 });
 
 describe("expense form", () => {
-  const form = { category: " Coffee ", amount: "50k", currency: "VND" as const, day: "2026-12-27", note: "" };
+  const form = { category: "drinks", amount: "50k", currency: "VND" as const, day: "2026-12-27", note: "" };
 
   it("turns valid fields into a request", () => {
     assert.deepEqual(checkExpense(form), { expense: { ...form, amount: 50_000 } });
   });
 
   it("names every wrong field", () => {
-    const { errors } = checkExpense({ ...form, category: "  ", amount: "1.5", day: "" });
+    const { errors } = checkExpense({ ...form, category: "", amount: "1.5", day: "" });
     assert.deepEqual(Object.keys(errors!).sort(), ["amount", "category", "day"]);
   });
 });

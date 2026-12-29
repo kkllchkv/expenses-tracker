@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { categoryName } from "../../core/src/index.ts";
 import { api } from "./api.ts";
 import { Confirm } from "./Dialog.tsx";
 import { formatAmount, groupByDay, periodRange, type Expense, type Period } from "./logic.ts";
@@ -69,7 +70,7 @@ export function Transactions() {
             {list.map((item) => (
               <li key={item.id} className="flex items-center gap-4 py-3" data-testid={`expense-${item.id}`}>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold capitalize" data-testid="expense-category">{item.category}</p>
+                  <p className="truncate font-semibold" data-testid="expense-category">{categoryName(item.category)}</p>
                   {item.note && <p className="truncate text-sm text-muted" data-testid="expense-note">{item.note}</p>}
                 </div>
                 <span className="font-semibold" data-testid="expense-amount">
@@ -77,7 +78,7 @@ export function Transactions() {
                 </span>
                 <button
                   className="pill"
-                  aria-label={`Delete ${item.category} ${formatAmount(item.amount, item.currency)}`}
+                  aria-label={`Delete ${categoryName(item.category)} ${formatAmount(item.amount, item.currency)}`}
                   onClick={() => setDeleting(item)}
                 >
                   ✕
@@ -94,7 +95,7 @@ export function Transactions() {
           message={
             deleting === "today"
               ? `Records to delete: ${todayCount}. This cannot be undone.`
-              : `${deleting.category}, ${formatAmount(deleting.amount, deleting.currency)}. This cannot be undone.`
+              : `${categoryName(deleting.category)}, ${formatAmount(deleting.amount, deleting.currency)}. This cannot be undone.`
           }
           onClose={() => setDeleting(null)}
           onConfirm={() => {

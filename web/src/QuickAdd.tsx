@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api.ts";
-import { CurrencyField, Field, useExpenseForm } from "./ExpenseFields.tsx";
+import { CategoryField, CommentField, CurrencyField, Field, useExpenseForm } from "./ExpenseFields.tsx";
 
 export function QuickAdd() {
   const client = useQueryClient();
@@ -15,8 +15,9 @@ export function QuickAdd() {
 
   return (
     <form className="card mb-4" aria-label="Quick add" onSubmit={state.submit} noValidate>
-      <div className="grid grid-cols-2 items-start gap-3 lg:grid-cols-[2fr_1.5fr_6rem_11rem_auto]">
-        <Field state={state} prefix="quick" name="category" label="Category" maxLength={100} />
+      <div className="grid grid-cols-2 items-start gap-3 lg:grid-cols-[1.4fr_1.4fr_1fr_5.5rem_10rem_auto]">
+        <CategoryField state={state} prefix="quick" />
+        <CommentField state={state} />
         <Field state={state} prefix="quick" name="amount" label="Amount" inputMode="decimal" />
         <CurrencyField state={state} />
         <Field state={state} prefix="quick" name="day" label="Date" type="date" />

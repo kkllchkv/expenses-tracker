@@ -59,6 +59,9 @@ cd api && npx wrangler d1 export expenses --remote --env="" --output=../backup.s
 cd api && npx wrangler d1 migrations apply expenses --remote --env=""
 ```
 
+Migration `0003` turns categories into a fixed list and moves the old free text into the comment, so
+deploy both workers right after it.
+
 Then deploy the application (from the project root) and the bot:
 
 ```bash

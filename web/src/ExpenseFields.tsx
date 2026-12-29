@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
+import { CATEGORY_IDS, categoryName, CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
 import { checkExpense, type ExpenseForm, type FormErrors } from "./logic.ts";
 import { today } from "./today.ts";
 
@@ -28,7 +28,7 @@ type State = ReturnType<typeof useExpenseForm>;
 
 interface FieldProps {
   state: State;
-  name: "amount" | "category" | "day";
+  name: "amount" | "day";
   label: string;
   // Makes error ids unique: the row and the window can be on screen together.
   prefix: string;
@@ -67,6 +67,43 @@ function openPicker(input: HTMLInputElement) {
   } catch {
     // Not supported: the browser's own behaviour stays.
   }
+}
+
+export function CategoryField({ state, prefix }: { state: State; prefix: string }) {
+  const error = state.errors.category;
+  const errorId = `${prefix}-category-error`;
+  return (
+    <div>
+      <label className="block">
+        <span className="label">Category</span>
+        <select
+          className="input select"
+          value={state.form.category}
+          onChange={(event) => state.set("category", event.target.value)}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+        >
+          <option value="" disabled>Choose…</option>
+          {CATEGORY_IDS.map((id) => <option key={id} value={id}>{categoryName(id)}</option>)}
+        </select>
+      </label>
+      {error && <span id={errorId} className="error">{error}</span>}
+    </div>
+  );
+}
+
+export function CommentField({ state }: { state: State }) {
+  return (
+    <label className="block">
+      <span className="label">Comment</span>
+      <input
+        className="input"
+        value={state.form.note}
+        onChange={(event) => state.set("note", event.target.value)}
+        maxLength={500}
+      />
+    </label>
+  );
 }
 
 export function CurrencyField({ state }: { state: State }) {

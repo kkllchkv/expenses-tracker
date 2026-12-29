@@ -6,10 +6,11 @@ Status: DRAFT, waiting for approval.
 
 `<category> <amount> [currency] [note] [date]`
 
-- The category is every word before the first one that starts like a number. It is stored in lower case.
-- Without a category or an amount nothing is saved and the help text is returned.
+- The words before the first one that starts like a number name the expense. In lower case, together with
+  the note, they become the comment. The category follows REQ-ENTRY-006.
+- Without those words or an amount nothing is saved and the help text is returned.
 
-Example: `Coconut Water 76k` saves 76 000 in category `coconut water`.
+Example: `Coconut Water 76k` saves 76 000 in category `drinks` with the comment `coconut water`.
 
 ## REQ-ENTRY-002: Amounts
 
@@ -36,3 +37,16 @@ Example: `Coconut Water 76k` saves 76 000 in category `coconut water`.
 ## REQ-ENTRY-005: No duplicates
 
 The same Telegram update delivered twice creates one record.
+
+## REQ-ENTRY-006: Categories
+
+The list is fixed: `gifts`, `home`, `entertainment`, `groceries`, `health`, `subscriptions`, `delivery`,
+`eating-out`, `transport`, `drinks`, `other`.
+
+For a text line the category is chosen in this order:
+
+1. The category of the latest record with the same comment, unless it is `other`.
+2. A dictionary of keywords, Russian and English (`core/src/categories.ts`). Delivery wins over food.
+3. `other`.
+
+The bot names the chosen category in its answer.

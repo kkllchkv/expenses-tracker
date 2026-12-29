@@ -16,8 +16,14 @@ describe("handle", () => {
   });
 
   it("saves an expense and reports it", async () => {
-    assert.equal(await send("кофе 50к"), "Записал #1: 50 000 ₫, кофе");
+    assert.equal(await send("кофе 50к"), "Записал #1: 50 000 ₫, Напитки: кофе");
     assert.match(await send("/today"), /ИТОГО:\n50 000 ₫$/);
+  });
+
+  it("names the category and the comment in the list", async () => {
+    await send("кокосовая вода 15к");
+    assert.equal(await send("/list"), "#1 2026-12-27  15 000 ₫  Напитки: кокосовая вода");
+    assert.match(await send("/today"), /ТРАТЫ:\nНапитки: 15 000 ₫ \(100%\)/);
   });
 
   it("does not save a repeated update twice", async () => {

@@ -1,5 +1,6 @@
 // Commands of the bot: reads the message, talks to D1, answers with text.
 import {
+  categoryName,
   dayOf,
   findCurrency,
   formatMoney,
@@ -21,6 +22,7 @@ import {
   type Database,
   type ExpenseRow,
 } from "../../db/src/expenses.ts";
+import { classify } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
 import { formatReport, formatRow } from "./format.ts";
 
@@ -32,6 +34,7 @@ export interface Message {
 }
 
 const HELP = `Пиши траты так: кофе 50к капучино
+Категорию определю сам, остальное сохраню комментарием.
 Суммы: 500000, 500_000, 500к, 1млн, 1,5 млн
 Другая валюта: кофе 300 руб, такси 4.5$, еда 10 евро
 Другой день: кофе 300 руб 2026-12-19
@@ -149,10 +152,11 @@ export async function handle(
   const entry = parseEntry(text, { today, defaultCurrency });
   if (!entry.ok) return entry.reason === "date" ? "Такой даты нет. Пиши так: 2026-12-19" : HELP;
 
-  const { amount, currency, category, day } = entry.expense;
+  const expense = await classify(db, entry.expense);
+  const { amount, currency, category, note, day } = expense;
   // If Telegram sends the same message again, UNIQUE on update_id prevents a second record.
-  const row = await insertExpense(db, entry.expense, updateId);
+  const row = await insertExpense(db, expense, updateId);
   if (!row) return "Уже записано.";
   const when = day === today ? "" : `, за ${day}`;
-  return `Записал #${row.id}: ${formatMoney(amount, currency)}, ${category}${when}`;
+  return `Записал #${row.id}: ${formatMoney(amount, currency)}, ${categoryName(category, "ru")}: ${note}${when}`;
 }

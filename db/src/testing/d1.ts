@@ -6,8 +6,14 @@ const MIGRATIONS = new URL("../../../migrations/", import.meta.url);
 
 export function createDatabase(migrations = Infinity) {
   const sqlite = new DatabaseSync(":memory:");
-  for (const file of readdirSync(MIGRATIONS).sort().slice(0, migrations)) sqlite.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
+  const files = readdirSync(MIGRATIONS).sort();
+  const apply = (list: string[]) => {
+    for (const file of list) sqlite.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
+  };
+  apply(files.slice(0, migrations));
   return {
+    // Applies the migrations left out above.
+    migrate: () => apply(files.slice(migrations)),
     prepare(sql: string) {
       const statement = sqlite.prepare(sql);
       let values: any[] = [];

@@ -1,6 +1,6 @@
 // Shapes of requests and responses. The OpenAPI document is generated from them.
 import { z } from "@hono/zod-openapi";
-import { CURRENCY_CODES, isRealDay } from "../../core/src/index.ts";
+import { CATEGORY_IDS, CURRENCY_CODES, isRealDay } from "../../core/src/index.ts";
 
 const day = z
   .string()
@@ -15,7 +15,7 @@ const amount = z.number().int().positive();
 export const textExpense = z.strictObject({ text: z.string().min(1).max(500).openapi({ example: "coffee 50k" }) });
 
 export const fieldsExpense = z.strictObject({
-  category: z.string().trim().min(1).max(100),
+  category: z.enum(CATEGORY_IDS),
   amount,
   currency: currency.optional(),
   note: z.string().max(500).optional(),

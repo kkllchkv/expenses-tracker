@@ -1,3 +1,4 @@
+export * from "./categories.ts";
 export * from "./currencies.ts";
 export * from "./dates.ts";
 export * from "./money.ts";

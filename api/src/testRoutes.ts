@@ -14,7 +14,7 @@ export function registerTestRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
     const parsed = fieldsExpense.safeParse(await c.req.json());
     if (!parsed.success) return c.json(apiError("validation_error", parsed.error.message), 422);
     const { category, amount, currency = c.env.DEFAULT_CURRENCY || "VND", note = "", day = today(c) } = parsed.data;
-    const row = await insertExpense(c.env.DB, { category: category.toLowerCase(), amount, currency, note, day }, null);
+    const row = await insertExpense(c.env.DB, { category, amount, currency, note, day }, null);
     return c.json(row!, 201);
   });
 }

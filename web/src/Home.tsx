@@ -1,31 +1,48 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { categoryName, CURRENCY_CODES, type CategoryId, type Currency } from "../../core/src/index.ts";
 import { api, type Report } from "./api.ts";
-import { formatAmount, periodRange, sumByDay, type Expense, type Rate } from "./logic.ts";
+import { chartRange, formatAmount, sumByDay, type Expense, type Rate, type ReportPeriod } from "./logic.ts";
 import { today } from "./today.ts";
 
-const COLORS = ["#2fbf71", "#4c8dff", "#f5a524", "#e879f9", "#f87171", "#22d3ee", "#a3e635", "#a78bfa"];
-const PERIODS = [["day", "Today"], ["week", "This week"], ["month", "This month"]] as const;
+const COLORS: Record<CategoryId, string> = {
+  delivery: "#4c8dff", subscriptions: "#a78bfa", gifts: "#f472b6", health: "#f87171", home: "#a3e635",
+  transport: "#6366f1", drinks: "#22d3ee", groceries: "#2dd4bf", entertainment: "#f5a524",
+  "eating-out": "#fde047", other: "#8b8f97",
+};
+const colorOf = (id: string) => COLORS[id as CategoryId] ?? COLORS.other;
+const PERIODS: [ReportPeriod, string][] = [["day", "Today"], ["week", "Week"], ["month", "Month"]];
+const CAPTIONS = { day: "Spent today", week: "Spent this week", month: "Spent this month" };
+const VISIBLE = 6;
+
+type Group = Report["groups"][number];
 
 export function Home() {
+  const [period, setPeriod] = useState<ReportPeriod>("day");
   const [currency, setCurrency] = useState<Currency | "">("");
   const target = currency || undefined;
   const now = today();
-  const range = periodRange("month", now);
+  const range = chartRange(period, now);
 
-  const useReport = (period: "day" | "week" | "month") =>
-    useQuery({ queryKey: ["report", period, target, now], queryFn: () => api.report(period, target) });
-  const reports = { day: useReport("day"), week: useReport("week"), month: useReport("month") };
+  const report = useQuery({ queryKey: ["report", period, target, now], queryFn: () => api.report(period, target) });
   const records = useQuery({ queryKey: ["expenses", range], queryFn: () => api.list({ ...range, limit: 500 }) });
 
-  const error = reports.day.error ?? reports.week.error ?? reports.month.error ?? records.error;
-  const month = reports.month.data;
+  const error = report.error ?? records.error;
+  const data = report.data;
+  // An empty period still shows a zero total and the chart of the days around it.
+  const groups: Group[] = data?.groups.length
+    ? data.groups
+    : [{ currency: target ?? "VND", total: 0, averagePerDay: null, categories: [] }];
 
   return (
     <>
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="segmented" role="group" aria-label="Period">
+          {PERIODS.map(([value, label]) => (
+            <button key={value} aria-pressed={period === value} onClick={() => setPeriod(value)}>{label}</button>
+          ))}
+        </div>
         <label>
           <span className="sr-only">Currency</span>
           <select className="pill select" value={currency} onChange={(e) => setCurrency(e.target.value as Currency | "")}>
@@ -36,101 +53,96 @@ export function Home() {
       </div>
       {error && <p className="error mb-4" role="alert">{error.message}</p>}
 
-      <div className="mb-4 grid gap-4 sm:grid-cols-3">
-        {PERIODS.map(([period, title]) => (
-          <Total key={period} id={period} title={title} report={reports[period].data} fallback={target ?? "VND"} />
-        ))}
-      </div>
-
-      {month && records.data && (
-        <>
-          {month.groups.length === 0 && <p className="py-12 text-center font-bold">No expenses this month</p>}
-          {month.groups.map((group) => (
-            <Charts
-              key={group.currency}
-              group={group}
-              records={records.data.items}
-              rates={month.rates}
-              converted={Boolean(month.currency)}
-              month={now.slice(0, 7)}
-            />
-          ))}
-          {month.rates.length > 0 && (
-            <p className="text-sm text-muted" data-testid="rates">
-              Today's rates:{" "}
-              {month.rates.map((r) => `1 ${r.from} = ${Number(r.rate.toPrecision(4))} ${r.to}`).join(", ")}
-            </p>
-          )}
-        </>
+      {data && groups.map((group) => (
+        <Summary key={`${period}-${group.currency}`} period={period} group={group} />
+      ))}
+      {data && records.data && groups.map((group) => (
+        <Days
+          key={group.currency}
+          group={group}
+          records={data.currency ? records.data.items : records.data.items.filter((r) => r.currency === group.currency)}
+          rates={data.rates}
+          range={range}
+        />
+      ))}
+      {data && data.rates.length > 0 && (
+        <p className="text-sm text-muted" data-testid="rates">
+          Today's rates: {data.rates.map((r) => `1 ${r.from} = ${Number(r.rate.toPrecision(4))} ${r.to}`).join(", ")}
+        </p>
       )}
     </>
   );
 }
 
-function Total({ id, title, report, fallback }: { id: string; title: string; report?: Report; fallback: Currency }) {
-  const groups = report?.groups.length ? report.groups : null;
+function Summary({ period, group }: { period: ReportPeriod; group: Group }) {
+  const [expanded, setExpanded] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const money = (value: number) => formatAmount(value, group.currency);
+  const { categories } = group;
+  const dim = (id: string) => (active && active !== id ? "opacity-30" : "");
+  const hover = (id: string) => ({ onMouseEnter: () => setActive(id), onMouseLeave: () => setActive(null) });
+
   return (
-    <section className="card" data-testid={`total-${id}`}>
-      <h2 className="text-sm text-muted">{title}</h2>
-      {!report && <p className="text-3xl font-bold">…</p>}
-      {report && !groups && <p className="text-3xl font-bold">{formatAmount(0, fallback)}</p>}
-      {groups?.map((group) => (
-        <div key={group.currency} className="mb-1">
-          <p className="text-3xl font-bold">{formatAmount(group.total, group.currency)}</p>
-          {group.averagePerDay !== null && (
-            <p className="text-sm text-muted">{formatAmount(group.averagePerDay, group.currency)} per day</p>
+    <section className="card mb-4" data-testid={`summary-${group.currency}`}>
+      <h2 className="text-sm text-muted">{CAPTIONS[period]}</h2>
+      <p className="text-4xl font-bold" data-testid="total">{money(group.total)}</p>
+      {group.averagePerDay !== null && <p className="text-sm text-muted">{money(group.averagePerDay)} per day</p>}
+      {!categories.length && <p className="text-sm text-muted">No expenses</p>}
+
+      {categories.length > 0 && (
+        <>
+          <div className="my-4 flex h-4 gap-0.5 overflow-hidden rounded-full" data-testid="category-strip" aria-hidden="true">
+            {categories.map((item) => (
+              <span
+                key={item.category}
+                className={`min-w-1 basis-0 transition-opacity ${dim(item.category)}`}
+                style={{ flexGrow: item.total, background: colorOf(item.category) }}
+                title={`${categoryName(item.category)}: ${money(item.total)}`}
+                {...hover(item.category)}
+              />
+            ))}
+          </div>
+          <ul className="grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
+            {(expanded ? categories : categories.slice(0, VISIBLE)).map((item) => (
+              <li
+                key={item.category}
+                className={`flex items-center gap-2 py-1 transition-opacity ${dim(item.category)}`}
+                data-testid="category-row"
+                {...hover(item.category)}
+              >
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(item.category) }} />
+                <span className="min-w-0 flex-1 truncate">{categoryName(item.category)}</span>
+                <span className="font-semibold">{money(item.total)}</span>
+                <span className="w-10 text-right text-sm text-muted">{item.share}%</span>
+              </li>
+            ))}
+          </ul>
+          {categories.length > VISIBLE && (
+            <button className="mt-2 cursor-pointer text-sm font-semibold" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              {expanded ? "Show less" : `${categories.length - VISIBLE} more`}
+            </button>
           )}
-        </div>
-      ))}
+        </>
+      )}
     </section>
   );
 }
 
-function Charts(props: {
-  group: Report["groups"][number];
-  records: Expense[];
-  rates: Rate[];
-  converted: boolean;
-  month: string;
-}) {
-  const { group, month, rates } = props;
-  const own = props.converted ? props.records : props.records.filter((r) => r.currency === group.currency);
-  const days = sumByDay(own, month, group.currency, rates);
+function Days(props: { group: Group; records: Expense[]; rates: Rate[]; range: { from: string; to: string } }) {
+  const { group, range } = props;
+  const days = sumByDay(props.records, range.from, range.to, group.currency, props.rates);
   const money = (value: unknown) => formatAmount(Number(value), group.currency);
 
   return (
-    <div className="mb-4 grid gap-4 lg:grid-cols-2">
-      <section className="card" data-testid={`chart-days-${group.currency}`}>
-        <h2 className="mb-4 font-bold">By day, {group.currency}</h2>
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={days}>
-            <XAxis dataKey="day" tickFormatter={(day) => String(Number(String(day).slice(8)))} stroke="#8b8f97" />
-            <Tooltip formatter={money} cursor={{ fill: "#ffffff10" }} contentStyle={{ background: "#232529", border: 0 }} />
-            <Bar dataKey="total" name="Spent" fill="#2fbf71" radius={4} isAnimationActive={false} />
-          </BarChart>
-        </ResponsiveContainer>
-      </section>
-      <section className="card" data-testid={`chart-categories-${group.currency}`}>
-        <h2 className="mb-4 font-bold">By category, {group.currency}</h2>
-        <ResponsiveContainer width="100%" height={180}>
-          <PieChart>
-            <Pie data={group.categories} dataKey="total" nameKey="category" innerRadius={55} outerRadius={85} stroke="none" isAnimationActive={false}>
-              {group.categories.map((item, i) => <Cell key={item.category} fill={COLORS[i % COLORS.length]} />)}
-            </Pie>
-            <Tooltip formatter={money} contentStyle={{ background: "#232529", border: 0 }} />
-          </PieChart>
-        </ResponsiveContainer>
-        <ul className="mt-3 space-y-1">
-          {group.categories.map((item, i) => (
-            <li key={item.category} className="flex items-center gap-2" data-testid="category-row">
-              <span className="size-2.5 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />
-              <span className="flex-1 truncate capitalize">{item.category}</span>
-              <span className="text-muted">{item.share}%</span>
-              <span className="font-semibold">{money(item.total)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+    <section className="card mb-4" data-testid={`chart-days-${group.currency}`}>
+      <h2 className="mb-4 font-bold">By day, {group.currency}</h2>
+      <ResponsiveContainer width="100%" height={200}>
+        <BarChart data={days}>
+          <XAxis dataKey="day" tickFormatter={(day) => String(Number(String(day).slice(8)))} stroke="#8b8f97" />
+          <Tooltip formatter={money} cursor={{ fill: "#ffffff10" }} contentStyle={{ background: "#232529", border: 0 }} />
+          <Bar dataKey="total" name="Spent" fill="#2fbf71" radius={4} maxBarSize={48} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </section>
   );
 }

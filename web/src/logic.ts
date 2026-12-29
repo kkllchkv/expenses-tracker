@@ -1,5 +1,5 @@
 // Pure logic of the web application, without React.
-import { mondayOf, parseExpense, scale, type Currency } from "../../core/src/index.ts";
+import { countDays, mondayOf, parseExpense, scale, type Currency } from "../../core/src/index.ts";
 
 export interface Expense {
   id: number;
@@ -64,11 +64,21 @@ export function groupByDay(records: Expense[]): [string, Expense[]][] {
   return [...days];
 }
 
-// One point per day of the month, in one currency. Records that cannot be converted are skipped.
-export function sumByDay(records: Expense[], month: string, currency: Currency, rates: Rate[]) {
-  const length = Number(lastDayOf(month).slice(8));
-  return Array.from({ length }, (_, i) => {
-    const day = `${month}-${String(i + 1).padStart(2, "0")}`;
+export type ReportPeriod = "day" | "week" | "month";
+
+export function chartRange(period: ReportPeriod, today: string): { from: string; to: string } {
+  if (period === "month") return periodRange("month", today) as { from: string; to: string };
+  const start = new Date(`${today}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - 6);
+  return { from: start.toISOString().slice(0, 10), to: today };
+}
+
+// One point per day of the range, in one currency. Records that cannot be converted are skipped.
+export function sumByDay(records: Expense[], from: string, to: string, currency: Currency, rates: Rate[]) {
+  return Array.from({ length: countDays(from, to) }, (_, i) => {
+    const date = new Date(`${from}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + i);
+    const day = date.toISOString().slice(0, 10);
     const total = records
       .filter((record) => record.day === day)
       .reduce((sum, record) => sum + (convert(record.amount, record.currency, currency, rates) ?? 0), 0);
@@ -91,7 +101,7 @@ export function checkExpense(form: ExpenseForm) {
   const amount = readAmount(form.amount, form.currency);
   const errors: FormErrors = {};
   if (amount === null) errors.amount = "Enter an amount, for example 50000 or 50k";
-  if (!form.category.trim()) errors.category = "Enter a category";
+  if (!form.category) errors.category = "Choose a category";
   if (!form.day) errors.day = "Choose a date";
   return Object.keys(errors).length ? { errors } : { expense: { ...form, amount: amount! } };
 }

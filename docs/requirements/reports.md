@@ -39,3 +39,8 @@ The last 20 records, ordered by day.
 
 - One record of any day can be deleted by its number.
 - All records can be deleted for today only, and only after a confirmation.
+
+## REQ-RECORD-003: Records made before categories
+
+The migration keeps every record. The old free-text category moves to the comment (before the old
+note, if any) and the category becomes `other`.

@@ -10,6 +10,7 @@ import {
   listExpenses,
   type ExpenseRow,
 } from "../../db/src/expenses.ts";
+import { classify } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
 import { apiError, ratesFor, today, type AppContext, type Env } from "./context.ts";
 import * as schemas from "./schemas.ts";
@@ -118,10 +119,10 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
         const message = entry.reason === "date" ? "This date does not exist" : "Expected: category amount [currency] [note] [date]";
         return c.json(apiError(`invalid_${entry.reason}`, message), 422);
       }
-      expense = entry.expense;
+      expense = await classify(c.env.DB, entry.expense);
     } else {
       expense = {
-        category: body.category.toLowerCase(),
+        category: body.category,
         amount: body.amount,
         currency: body.currency ?? defaultCurrency,
         note: body.note ?? "",

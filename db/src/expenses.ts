@@ -28,6 +28,15 @@ export async function insertExpense(db: Database, expense: NewExpense, updateId:
     .first();
 }
 
+// The category chosen the last time for the same comment.
+export async function categoryOfNote(db: Database, note: string): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT category FROM expenses WHERE note = ? AND category <> 'other' ORDER BY id DESC LIMIT 1")
+    .bind(note)
+    .first();
+  return row?.category ?? null;
+}
+
 // Newest first.
 export async function listExpenses(
   db: Database,

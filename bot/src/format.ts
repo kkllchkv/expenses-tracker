@@ -1,5 +1,6 @@
 // Turns core data into Telegram messages. All user-facing bot texts that show numbers live here.
 import {
+  categoryName,
   exchangeExample,
   formatMoney,
   SYMBOLS,
@@ -10,7 +11,7 @@ import {
 import type { ExpenseRow } from "../../db/src/expenses.ts";
 
 export const formatRow = (row: ExpenseRow): string =>
-  `#${row.id} ${row.day}  ${formatMoney(row.amount, row.currency)}  ${row.category} ${row.note}`.trim();
+  `#${row.id} ${row.day}  ${formatMoney(row.amount, row.currency)}  ${categoryName(row.category, "ru")}${row.note && `: ${row.note}`}`;
 
 export function formatReport(
   title: string,
@@ -20,7 +21,7 @@ export function formatReport(
   const { records, days, target, sources, rates } = options;
   const spending = report.map((group) =>
     group.categories
-      .map((c) => `${c.category}: ${formatMoney(c.total, group.currency)} (${c.share}%)`)
+      .map((c) => `${categoryName(c.category, "ru")}: ${formatMoney(c.total, group.currency)} (${c.share}%)`)
       .join("\n"),
   );
   const totals = report.map((group) => formatMoney(group.total, group.currency));

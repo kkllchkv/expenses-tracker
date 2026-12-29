@@ -22,6 +22,9 @@ body {
   .card { @apply rounded-3xl bg-panel p-5; }
   .button { @apply cursor-pointer rounded-full bg-accent px-5 py-2.5 font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50; }
   .pill { @apply cursor-pointer rounded-full border border-line bg-panel px-4 py-2 text-sm; }
+  .segmented { @apply flex rounded-full border border-line bg-panel p-1; }
+  .segmented button { @apply cursor-pointer rounded-full px-4 py-1.5 text-sm font-semibold text-muted; }
+  .segmented button[aria-pressed="true"] { @apply bg-field text-white; }
   .input { @apply w-full rounded-xl bg-field px-3 py-2.5; }
   /* Safari ignores rounding and padding of a native select, so it gets its own arrow. */
   .select {

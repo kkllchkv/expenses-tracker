@@ -83,15 +83,15 @@ describe("REQ-API-003 adding", () => {
     const response = await add({ text: "Coffee 50k morning" });
     assert.equal(response.status, 201);
     assert.deepEqual(response.body, {
-      id: 1, day: "2026-12-27", amount: 50_000, currency: "VND", category: "coffee", note: "morning",
+      id: 1, day: "2026-12-27", amount: 50_000, currency: "VND", category: "drinks", note: "coffee morning",
     });
   });
 
   it("adds from fields", async () => {
-    const response = await add({ category: "  Taxi ", amount: 450, currency: "USD", day: "2026-12-19" });
+    const response = await add({ category: "transport", note: "Grab", amount: 450, currency: "USD", day: "2026-12-19" });
     assert.equal(response.status, 201);
     assert.deepEqual(response.body, {
-      id: 1, day: "2026-12-19", amount: 450, currency: "USD", category: "taxi", note: "",
+      id: 1, day: "2026-12-19", amount: 450, currency: "USD", category: "transport", note: "Grab",
     });
   });
 
@@ -104,13 +104,14 @@ describe("REQ-API-003 adding", () => {
     ["a line without an amount", { text: "coffee" }, "invalid_format"],
     ["a shortened amount", { text: "coffee 50.000đ" }, "invalid_format"],
     ["a date that does not exist", { text: "coffee 50k 2026-02-30" }, "invalid_date"],
-    ["a zero amount", { category: "x", amount: 0 }, "validation_error"],
-    ["a fractional amount", { category: "x", amount: 1.5 }, "validation_error"],
-    ["an amount as a string", { category: "x", amount: "100" }, "validation_error"],
+    ["a zero amount", { category: "other", amount: 0 }, "validation_error"],
+    ["a fractional amount", { category: "other", amount: 1.5 }, "validation_error"],
+    ["an amount as a string", { category: "other", amount: "100" }, "validation_error"],
     ["an empty category", { category: "  ", amount: 1 }, "validation_error"],
-    ["an unknown currency", { category: "x", amount: 1, currency: "GBP" }, "validation_error"],
-    ["an unknown field", { category: "x", amount: 1, tag: "a" }, "validation_error"],
-    ["a wrong day", { category: "x", amount: 1, day: "2026-02-30" }, "validation_error"],
+    ["a category outside the list", { category: "taxi", amount: 1 }, "validation_error"],
+    ["an unknown currency", { category: "other", amount: 1, currency: "GBP" }, "validation_error"],
+    ["an unknown field", { category: "other", amount: 1, tag: "a" }, "validation_error"],
+    ["a wrong day", { category: "other", amount: 1, day: "2026-02-30" }, "validation_error"],
     ["an empty body", {}, "validation_error"],
   ];
   for (const [name, body, code] of invalid) {
@@ -125,18 +126,18 @@ describe("REQ-API-003 adding", () => {
 
 describe("REQ-API-004 records", () => {
   beforeEach(async () => {
-    await seed({ category: "a", amount: 1, day: "2026-12-19" });
-    await seed({ category: "b", amount: 2, day: "2026-12-27" });
-    await seed({ category: "c", amount: 3, day: "2026-12-20" });
+    await seed({ category: "other", note: "a", amount: 1, day: "2026-12-19" });
+    await seed({ category: "other", note: "b", amount: 2, day: "2026-12-27" });
+    await seed({ category: "other", note: "c", amount: 3, day: "2026-12-20" });
   });
 
-  const categories = async (query = "") =>
-    (await call("GET", `/api/expenses${query}`)).body.items.map((item: any) => item.category);
+  const notes = async (query = "") =>
+    (await call("GET", `/api/expenses${query}`)).body.items.map((item: any) => item.note);
 
   it("lists newest first with filters", async () => {
-    assert.deepEqual(await categories(), ["b", "c", "a"]);
-    assert.deepEqual(await categories("?from=2026-12-20&to=2026-12-27"), ["b", "c"]);
-    assert.deepEqual(await categories("?limit=1"), ["b"]);
+    assert.deepEqual(await notes(), ["b", "c", "a"]);
+    assert.deepEqual(await notes("?from=2026-12-20&to=2026-12-27"), ["b", "c"]);
+    assert.deepEqual(await notes("?limit=1"), ["b"]);
   });
 
   it("rejects a wrong limit", async () => {
@@ -146,7 +147,7 @@ describe("REQ-API-004 records", () => {
   });
 
   it("reads and deletes one record", async () => {
-    assert.equal((await call("GET", "/api/expenses/1")).body.category, "a");
+    assert.equal((await call("GET", "/api/expenses/1")).body.note, "a");
     assert.equal((await call("DELETE", "/api/expenses/1")).status, 204);
     assert.equal((await call("GET", "/api/expenses/1")).status, 404);
     assert.equal((await call("DELETE", "/api/expenses/1")).status, 404);
@@ -154,16 +155,16 @@ describe("REQ-API-004 records", () => {
 
   it("clears today only", async () => {
     assert.deepEqual((await call("DELETE", "/api/expenses/today")).body, { deleted: 1 });
-    assert.deepEqual(await categories(), ["c", "a"]);
+    assert.deepEqual(await notes(), ["c", "a"]);
   });
 });
 
 describe("REQ-API-005 reports", () => {
   beforeEach(async () => {
-    await seed({ category: "taxi", amount: 189_000, day: "2026-12-27" });
-    await seed({ category: "coffee", amount: 63_000, day: "2026-12-21" });
-    await seed({ category: "old", amount: 18_000, day: "2026-12-20" });
-    await seed({ category: "future", amount: 7_000, day: "2026-12-30" });
+    await seed({ category: "transport", amount: 189_000, day: "2026-12-27" });
+    await seed({ category: "drinks", amount: 63_000, day: "2026-12-21" });
+    await seed({ category: "gifts", amount: 18_000, day: "2026-12-20" });
+    await seed({ category: "home", amount: 7_000, day: "2026-12-30" });
   });
 
   it("reports a day with its records", async () => {
@@ -171,7 +172,7 @@ describe("REQ-API-005 reports", () => {
     assert.equal(body.from, "2026-12-27");
     assert.equal(body.records.length, 1);
     assert.deepEqual(body.groups, [
-      { currency: "VND", total: 189_000, averagePerDay: null, categories: [{ category: "taxi", total: 189_000, share: 100 }] },
+      { currency: "VND", total: 189_000, averagePerDay: null, categories: [{ category: "transport", total: 189_000, share: 100 }] },
     ]);
   });
 
@@ -227,7 +228,7 @@ describe("REQ-API-006 test environment", () => {
     it(`is closed when TEST_MODE is ${value}`, async () => {
       env.TEST_MODE = value;
       assert.equal((await call("POST", "/test/reset")).status, 404);
-      assert.equal((await seed({ category: "a", amount: 1 })).status, 404);
+      assert.equal((await seed({ category: "other", amount: 1 })).status, 404);
       // the time header is ignored: the record gets the real date
       const ancient = await call("POST", "/api/expenses", { body: { text: "tea 1k" }, headers: { "X-Test-Now": "2000-01-01T00:00:00Z" } });
       assert.notEqual(ancient.body.day, "2000-01-01");
