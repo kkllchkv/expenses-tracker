@@ -18,19 +18,19 @@ export type LoadedBudgets =
   | { status: "rates_unavailable" };
 
 // Null when nothing can be limited under this id.
-export async function saveBudget(db: Database, budget: Budget): Promise<Budget | null> {
+export async function saveBudget(db: Database, user: number, budget: Budget): Promise<Budget | null> {
   const { category, amount, currency } = budget;
-  if (category !== TOTAL && !(await isAvailable(db, category))) return null;
+  if (category !== TOTAL && !(await isAvailable(db, user, category))) return null;
   return db
     .prepare(
-      "INSERT INTO budgets (category, amount, currency) VALUES (?, ?, ?) ON CONFLICT(category) DO UPDATE SET amount = excluded.amount, currency = excluded.currency RETURNING category, amount, currency",
+      "INSERT INTO budgets (user_id, category, amount, currency) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, category) DO UPDATE SET amount = excluded.amount, currency = excluded.currency RETURNING category, amount, currency",
     )
-    .bind(category, amount, currency)
+    .bind(user, category, amount, currency)
     .first();
 }
 
-export async function removeBudget(db: Database, category: string): Promise<boolean> {
-  const { meta } = await db.prepare("DELETE FROM budgets WHERE category = ?").bind(category).run();
+export async function removeBudget(db: Database, user: number, category: string): Promise<boolean> {
+  const { meta } = await db.prepare("DELETE FROM budgets WHERE user_id = ? AND category = ?").bind(user, category).run();
   return meta.changes > 0;
 }
 
@@ -40,15 +40,15 @@ export async function deleteAllBudgets(db: Database): Promise<void> {
 }
 
 // Budgets of the month that contains "today", "total" first.
-export async function loadBudgets(db: Database, today: string, fetchRates: FetchRates): Promise<LoadedBudgets> {
+export async function loadBudgets(db: Database, user: number, today: string, fetchRates: FetchRates): Promise<LoadedBudgets> {
   const month = monthRange(today.slice(0, 7), today)!;
-  const { results } = await db.prepare("SELECT category, amount, currency FROM budgets").all();
+  const { results } = await db.prepare("SELECT category, amount, currency FROM budgets WHERE user_id = ?").bind(user).all();
   const saved: Budget[] = results;
-  const order = [TOTAL, ...listCategories(await customCategories(db)).map((category) => category.id)];
+  const order = [TOTAL, ...listCategories(await customCategories(db, user)).map((category) => category.id)];
   const budgets = order.flatMap((id) => saved.filter((budget) => budget.category === id));
   if (!budgets.length) return { status: "ok", month: month.key, items: [], rates: [] };
 
-  const sums = await sumsByCategory(db, month.from, month.to, month.to);
+  const sums = await sumsByCategory(db, user, month.from, month.to, month.to);
   const rowsOf = (budget: Budget) => sums.filter((row) => budget.category === TOTAL || row.category === budget.category);
 
   const used: { from: Currency; to: Currency; rate: number }[] = [];

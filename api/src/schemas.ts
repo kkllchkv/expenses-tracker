@@ -15,6 +15,19 @@ const amount = z.number().int().positive();
 // Whether the id exists is checked in the handler: own categories are in the database.
 const categoryId = z.string().min(1).openapi({ example: "drinks", description: "An id from GET /api/categories" });
 
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email()).openapi({ example: "ann@example.com" });
+const password = z.string().min(8).max(128);
+export const credentials = z.strictObject({ email, password }).openapi("Credentials");
+export const signUp = z
+  .strictObject({
+    email,
+    password,
+    ownerToken: z.string().max(200).optional().openapi({ description: "Access token of the server" }),
+  })
+  .openapi("SignUp");
+export const session = z.strictObject({ token: z.string(), email: z.string() }).openapi("Session");
+export const me = z.strictObject({ email: z.string().nullable() }).openapi("Me");
+
 export const textExpense = z.strictObject({ text: z.string().min(1).max(500).openapi({ example: "coffee 50k" }) });
 
 export const fieldsExpense = z.strictObject({

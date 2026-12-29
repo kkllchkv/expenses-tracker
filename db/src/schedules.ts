@@ -11,58 +11,58 @@ export type Handled =
 
 const COLUMNS = "id, name, category, amount, currency, every, next";
 
-export async function listSchedules(db: Database): Promise<ScheduleRow[]> {
-  const { results } = await db.prepare(`SELECT ${COLUMNS} FROM schedules ORDER BY next, id`).all();
+export async function listSchedules(db: Database, user: number): Promise<ScheduleRow[]> {
+  const { results } = await db.prepare(`SELECT ${COLUMNS} FROM schedules WHERE user_id = ? ORDER BY next, id`).bind(user).all();
   return results;
 }
 
-export async function addSchedule(db: Database, fields: ScheduleFields): Promise<ScheduleRow> {
+export async function addSchedule(db: Database, user: number, fields: ScheduleFields): Promise<ScheduleRow> {
   const { name, category, amount, currency, every, next } = fields;
   return db
     .prepare(
-      `INSERT INTO schedules (name, category, amount, currency, every, start, next) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
+      `INSERT INTO schedules (user_id, name, category, amount, currency, every, start, next) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
     )
-    .bind(name, category, amount, currency, every, next, next)
+    .bind(user, name, category, amount, currency, every, next, next)
     .first();
 }
 
-const find = (db: Database, id: number): Promise<(ScheduleRow & { start: string }) | null> =>
-  db.prepare(`SELECT ${COLUMNS}, start FROM schedules WHERE id = ?`).bind(id).first();
+const find = (db: Database, user: number, id: number): Promise<(ScheduleRow & { start: string }) | null> =>
+  db.prepare(`SELECT ${COLUMNS}, start FROM schedules WHERE user_id = ? AND id = ?`).bind(user, id).first();
 
 // Null when there is no such schedule.
-export async function updateSchedule(db: Database, id: number, changes: Partial<ScheduleFields>): Promise<ScheduleRow | null> {
-  const saved = await find(db, id);
+export async function updateSchedule(db: Database, user: number, id: number, changes: Partial<ScheduleFields>): Promise<ScheduleRow | null> {
+  const saved = await find(db, user, id);
   if (!saved) return null;
   const { name, category, amount, currency, every, next } = { ...saved, ...changes };
   const start = next === saved.next && every === saved.every ? saved.start : next;
   return db
     .prepare(
-      `UPDATE schedules SET name = ?, category = ?, amount = ?, currency = ?, every = ?, start = ?, next = ? WHERE id = ? RETURNING ${COLUMNS}`,
+      `UPDATE schedules SET name = ?, category = ?, amount = ?, currency = ?, every = ?, start = ?, next = ? WHERE user_id = ? AND id = ? RETURNING ${COLUMNS}`,
     )
-    .bind(name, category, amount, currency, every, start, next, id)
+    .bind(name, category, amount, currency, every, start, next, user, id)
     .first();
 }
 
-export async function removeSchedule(db: Database, id: number): Promise<boolean> {
-  const { meta } = await db.prepare("DELETE FROM schedules WHERE id = ?").bind(id).run();
+export async function removeSchedule(db: Database, user: number, id: number): Promise<boolean> {
+  const { meta } = await db.prepare("DELETE FROM schedules WHERE user_id = ? AND id = ?").bind(user, id).run();
   return meta.changes > 0;
 }
 
 // Moves the schedule to the following payment. With "paidOn" also saves the expense.
 // Both statements check "next" and run in one transaction, so two requests cannot pay twice.
-export async function handlePayment(db: Database, id: number, due: string, paidOn: string | null): Promise<Handled> {
-  const saved = await find(db, id);
+export async function handlePayment(db: Database, user: number, id: number, due: string, paidOn: string | null): Promise<Handled> {
+  const saved = await find(db, user, id);
   if (!saved) return { status: "missing" };
   if (saved.next !== due) return { status: "not_next" };
 
   const move = db
-    .prepare(`UPDATE schedules SET next = ? WHERE id = ? AND next = ? RETURNING ${COLUMNS}`)
-    .bind(nextAfter(saved.start, saved.every, due), id, due);
+    .prepare(`UPDATE schedules SET next = ? WHERE user_id = ? AND id = ? AND next = ? RETURNING ${COLUMNS}`)
+    .bind(nextAfter(saved.start, saved.every, due), user, id, due);
   const save = db
     .prepare(
-      `INSERT INTO expenses (day, amount, currency, category, note) SELECT ?, amount, currency, category, name FROM schedules WHERE id = ? AND next = ? RETURNING ${EXPENSE_COLUMNS}`,
+      `INSERT INTO expenses (user_id, day, amount, currency, category, note) SELECT user_id, ?, amount, currency, category, name FROM schedules WHERE user_id = ? AND id = ? AND next = ? RETURNING ${EXPENSE_COLUMNS}`,
     )
-    .bind(paidOn, id, due);
+    .bind(paidOn, user, id, due);
   const answers = await db.batch(paidOn ? [save, move] : [move]);
   const schedule = answers.at(-1)!.results[0];
   if (!schedule) return { status: "not_next" };

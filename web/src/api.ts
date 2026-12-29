@@ -42,6 +42,11 @@ export interface ExpenseList {
   days: { day: string; sums: MoneySum[] }[];
 }
 
+export interface Session {
+  token: string;
+  email: string;
+}
+
 export type Schedule = ScheduleFields & { id: number; status: ScheduleStatus };
 export type BudgetItem = Budget & BudgetState;
 export type OwnedCategory = Category & { custom: boolean };
@@ -84,7 +89,11 @@ const query = (params: Record<string, string | number | undefined>) => {
 };
 
 export const api = {
-  check: (bearer: string) => request("/expenses?limit=1", {}, bearer),
+  // Without the saved token: a wrong password is not an expired session.
+  login: (body: object) => request<Session>("/auth/login", { method: "POST", body: JSON.stringify(body) }, ""),
+  register: (body: object) => request<Session>("/auth/register", { method: "POST", body: JSON.stringify(body) }, ""),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  me: () => request<{ email: string | null }>("/auth/me"),
   list: (filter: ListFilter) => request<ExpenseList>(`/expenses${query({ ...filter })}`),
   create: (body: object) => request<Expense>("/expenses", { method: "POST", body: JSON.stringify(body) }),
   remove: (id: number) => request<void>(`/expenses/${id}`, { method: "DELETE" }),

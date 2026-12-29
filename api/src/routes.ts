@@ -23,7 +23,7 @@ import {
   updateSchedule,
   type ScheduleRow,
 } from "../../db/src/schedules.ts";
-import { apiError, ratesFor, today, type AppContext, type Env } from "./context.ts";
+import { apiError, ratesFor, today, type AppContext, type AppEnv } from "./context.ts";
 import * as schemas from "./schemas.ts";
 
 const json = <T>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
@@ -221,7 +221,7 @@ async function reportResponse(
   period: { from: string; to: string; until?: string; target: Currency | null },
   records?: ExpenseRow[],
 ): Promise<any> {
-  const loaded = await loadReport(c.env.DB, period, ratesFor(c));
+  const loaded = await loadReport(c.env.DB, c.var.user, period, ratesFor(c));
   if (loaded.status === "rates_unavailable") {
     return c.json(noRates, 503);
   }
@@ -240,7 +240,7 @@ async function reportResponse(
   );
 }
 
-export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
+export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
   app.openapi(health, (c) => c.json({ status: "ok" }, 200));
 
   app.openapi(create, async (c) => {
@@ -254,9 +254,9 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
         const message = entry.reason === "date" ? "This date does not exist" : "Expected: category amount [currency] [note] [date]";
         return c.json(apiError(`invalid_${entry.reason}`, message), 422);
       }
-      expense = await classify(c.env.DB, entry.expense);
+      expense = await classify(c.env.DB, c.var.user, entry.expense);
     } else {
-      if (!(await isAvailable(c.env.DB, body.category))) return c.json(unknownCategory, 422);
+      if (!(await isAvailable(c.env.DB, c.var.user, body.category))) return c.json(unknownCategory, 422);
       expense = {
         category: body.category,
         amount: body.amount,
@@ -265,50 +265,50 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
         day: body.day ?? today(c),
       };
     }
-    return c.json((await insertExpense(c.env.DB, expense, null))!, 201);
+    return c.json((await insertExpense(c.env.DB, c.var.user, expense, null))!, 201);
   });
 
   app.openapi(list, async (c) => {
     const query = c.req.valid("query");
-    const filter = { ...query, qCategories: query.q ? await categoriesNamed(c.env.DB, query.q) : [] };
-    const [items, summary] = await Promise.all([listExpenses(c.env.DB, filter), summarizeExpenses(c.env.DB, filter)]);
+    const filter = { ...query, qCategories: query.q ? await categoriesNamed(c.env.DB, c.var.user, query.q) : [] };
+    const [items, summary] = await Promise.all([listExpenses(c.env.DB, c.var.user, filter), summarizeExpenses(c.env.DB, c.var.user, filter)]);
     const days = [...new Set(items.map((item) => item.day))].map((day) => ({ day, sums: summary.days.get(day) ?? [] }));
     return c.json({ items, page: query.page, limit: query.limit, total: summary.total, sums: summary.sums, days }, 200);
   });
 
   // Registered before "/{id}", so "today" is not read as an id.
-  app.openapi(clearToday, async (c) => c.json({ deleted: await deleteDay(c.env.DB, today(c)) }, 200));
+  app.openapi(clearToday, async (c) => c.json({ deleted: await deleteDay(c.env.DB, c.var.user, today(c)) }, 200));
 
   app.openapi(read, async (c) => {
-    const row = await findExpense(c.env.DB, c.req.valid("param").id);
+    const row = await findExpense(c.env.DB, c.var.user, c.req.valid("param").id);
     return row ? c.json(row, 200) : c.json(apiError("not_found", "No such record"), 404);
   });
 
   app.openapi(change, async (c) => {
     const changes = c.req.valid("json");
-    if (changes.category && !(await isAvailable(c.env.DB, changes.category))) return c.json(unknownCategory, 422);
-    const row = await updateExpense(c.env.DB, c.req.valid("param").id, changes);
+    if (changes.category && !(await isAvailable(c.env.DB, c.var.user, changes.category))) return c.json(unknownCategory, 422);
+    const row = await updateExpense(c.env.DB, c.var.user, c.req.valid("param").id, changes);
     return row ? c.json(row, 200) : c.json(apiError("not_found", "No such record"), 404);
   });
 
-  app.openapi(categories, async (c) => c.json({ items: listCategories(await customCategories(c.env.DB)) }, 200));
+  app.openapi(categories, async (c) => c.json({ items: listCategories(await customCategories(c.env.DB, c.var.user)) }, 200));
 
   app.openapi(createCategory, async (c) => {
-    const added = await addCategory(c.env.DB, c.req.valid("json").name);
+    const added = await addCategory(c.env.DB, c.var.user, c.req.valid("json").name);
     return added
       ? c.json({ ...added, custom: true }, 201)
       : c.json(apiError("duplicate_category", "This category already exists"), 409);
   });
 
   app.openapi(deleteCategory, async (c) => {
-    const result = await removeCategory(c.env.DB, c.req.valid("param").id);
+    const result = await removeCategory(c.env.DB, c.var.user, c.req.valid("param").id);
     if (result === "removed") return c.body(null, 204);
     if (result === "used") return c.json(apiError("category_in_use", "Records or scheduled payments use this category"), 409);
     return c.json(apiError("not_found", "No such category"), 404);
   });
 
   app.openapi(budgets, async (c) => {
-    const loaded = await loadBudgets(c.env.DB, today(c), ratesFor(c));
+    const loaded = await loadBudgets(c.env.DB, c.var.user, today(c), ratesFor(c));
     if (loaded.status === "rates_unavailable") return c.json(noRates, 503);
     const { month, items, rates } = loaded;
     return c.json({ month, items, rates }, 200);
@@ -316,41 +316,41 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
 
   app.openapi(putBudget, async (c) => {
     const { amount, currency = c.env.DEFAULT_CURRENCY || "VND" } = c.req.valid("json");
-    const saved = await saveBudget(c.env.DB, { category: c.req.valid("param").category, amount, currency });
+    const saved = await saveBudget(c.env.DB, c.var.user, { category: c.req.valid("param").category, amount, currency });
     return saved ? c.json(saved, 200) : c.json(apiError("not_found", "No such category"), 404);
   });
 
   app.openapi(deleteBudget, async (c) => {
-    const removed = await removeBudget(c.env.DB, c.req.valid("param").category);
+    const removed = await removeBudget(c.env.DB, c.var.user, c.req.valid("param").category);
     return removed ? c.body(null, 204) : c.json(apiError("not_found", "No such budget"), 404);
   });
 
   const withStatus = (c: AppContext, row: ScheduleRow) => ({ ...row, status: scheduleStatus(row.next, today(c)) });
 
   app.openapi(schedules, async (c) =>
-    c.json({ items: (await listSchedules(c.env.DB)).map((row) => withStatus(c, row)) }, 200),
+    c.json({ items: (await listSchedules(c.env.DB, c.var.user)).map((row) => withStatus(c, row)) }, 200),
   );
 
   app.openapi(createSchedule, async (c) => {
     const { currency = c.env.DEFAULT_CURRENCY || "VND", ...fields } = c.req.valid("json");
-    if (!(await isAvailable(c.env.DB, fields.category))) return c.json(unknownCategory, 422);
-    return c.json(withStatus(c, await addSchedule(c.env.DB, { ...fields, currency })), 201);
+    if (!(await isAvailable(c.env.DB, c.var.user, fields.category))) return c.json(unknownCategory, 422);
+    return c.json(withStatus(c, await addSchedule(c.env.DB, c.var.user, { ...fields, currency })), 201);
   });
 
   app.openapi(changeSchedule, async (c) => {
     const changes = c.req.valid("json");
-    if (changes.category && !(await isAvailable(c.env.DB, changes.category))) return c.json(unknownCategory, 422);
-    const row = await updateSchedule(c.env.DB, c.req.valid("param").id, changes);
+    if (changes.category && !(await isAvailable(c.env.DB, c.var.user, changes.category))) return c.json(unknownCategory, 422);
+    const row = await updateSchedule(c.env.DB, c.var.user, c.req.valid("param").id, changes);
     return row ? c.json(withStatus(c, row), 200) : c.json(noSchedule, 404);
   });
 
   app.openapi(deleteSchedule, async (c) => {
-    const removed = await removeSchedule(c.env.DB, c.req.valid("param").id);
+    const removed = await removeSchedule(c.env.DB, c.var.user, c.req.valid("param").id);
     return removed ? c.body(null, 204) : c.json(noSchedule, 404);
   });
 
   app.openapi(paySchedule, async (c) => {
-    const handled = await handlePayment(c.env.DB, c.req.valid("param").id, c.req.valid("json").due, today(c));
+    const handled = await handlePayment(c.env.DB, c.var.user, c.req.valid("param").id, c.req.valid("json").due, today(c));
     if (handled.status !== "ok") {
       return handled.status === "missing" ? c.json(noSchedule, 404) : c.json(notNextPayment, 409);
     }
@@ -358,7 +358,7 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   });
 
   app.openapi(skipSchedule, async (c) => {
-    const handled = await handlePayment(c.env.DB, c.req.valid("param").id, c.req.valid("json").due, null);
+    const handled = await handlePayment(c.env.DB, c.var.user, c.req.valid("param").id, c.req.valid("json").due, null);
     if (handled.status !== "ok") {
       return handled.status === "missing" ? c.json(noSchedule, 404) : c.json(notNextPayment, 409);
     }
@@ -366,7 +366,7 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   });
 
   app.openapi(remove, async (c) => {
-    const removed = await deleteExpense(c.env.DB, c.req.valid("param").id);
+    const removed = await deleteExpense(c.env.DB, c.var.user, c.req.valid("param").id);
     return removed ? c.body(null, 204) : c.json(apiError("not_found", "No such record"), 404);
   });
 
@@ -374,7 +374,7 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
     const query = c.req.valid("query");
     const day = query.date ?? today(c);
     const period = { from: day, to: day, target: query.currency ?? null };
-    return reportResponse(c, period, await expensesOfDay(c.env.DB, day));
+    return reportResponse(c, period, await expensesOfDay(c.env.DB, c.var.user, day));
   });
 
   app.openapi(reportRoute("/api/reports/week", schemas.weekQuery), async (c) => {

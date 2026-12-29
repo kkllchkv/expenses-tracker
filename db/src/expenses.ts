@@ -27,21 +27,21 @@ export interface ExpenseRow {
 export const EXPENSE_COLUMNS = "id, day, amount, currency, category, note";
 
 // Null when this Telegram update is already saved. The API has no update id and passes null.
-export async function insertExpense(db: Database, expense: NewExpense, updateId: number | null): Promise<ExpenseRow | null> {
+export async function insertExpense(db: Database, user: number, expense: NewExpense, updateId: number | null): Promise<ExpenseRow | null> {
   const { day, amount, currency, category, note } = expense;
   return db
     .prepare(
-      `INSERT INTO expenses (update_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(update_id) DO NOTHING RETURNING ${EXPENSE_COLUMNS}`,
+      `INSERT INTO expenses (user_id, update_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(update_id) DO NOTHING RETURNING ${EXPENSE_COLUMNS}`,
     )
-    .bind(updateId, day, amount, currency, category, note)
+    .bind(user, updateId, day, amount, currency, category, note)
     .first();
 }
 
 // The category chosen the last time for the same comment.
-export async function categoryOfNote(db: Database, note: string): Promise<string | null> {
+export async function categoryOfNote(db: Database, user: number, note: string): Promise<string | null> {
   const row = await db
-    .prepare("SELECT category FROM expenses WHERE note = ? AND category <> 'other' ORDER BY id DESC LIMIT 1")
-    .bind(note)
+    .prepare("SELECT category FROM expenses WHERE user_id = ? AND note = ? AND category <> 'other' ORDER BY id DESC LIMIT 1")
+    .bind(user, note)
     .first();
   return row?.category ?? null;
 }
@@ -88,8 +88,9 @@ const ORDER: Record<Sort, string> = {
   smallest: `${CURRENCY_ORDER}, amount, day DESC, id DESC`,
 };
 
-function whereOf({ from, to, category, q, qCategories = [], currency, min, max }: ExpenseFilter): { where: string; values: unknown[] } {
+function whereOf(user: number, { from, to, category, q, qCategories = [], currency, min, max }: ExpenseFilter): { where: string; values: unknown[] } {
   const conditions: [string, unknown][] = [
+    ["user_id = ?", user],
     ["day >= ?", from],
     ["day <= ?", to],
     ["category = ?", category],
@@ -105,12 +106,12 @@ function whereOf({ from, to, category, q, qCategories = [], currency, min, max }
     sql.push(`(INSTR(${lowered}, ?) > 0 OR category IN (SELECT value FROM json_each(?)))`);
     values.push(q.toLowerCase(), JSON.stringify(qCategories));
   }
-  return { where: sql.join(" AND ") || "TRUE", values };
+  return { where: sql.join(" AND "), values };
 }
 
-export async function listExpenses(db: Database, options: ExpenseFilter & ExpensePage): Promise<ExpenseRow[]> {
+export async function listExpenses(db: Database, user: number, options: ExpenseFilter & ExpensePage): Promise<ExpenseRow[]> {
   const { sort = "newest", limit, page = 1 } = options;
-  const { where, values } = whereOf(options);
+  const { where, values } = whereOf(user, options);
   const { results } = await db
     .prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE ${where} ORDER BY ${ORDER[sort]} LIMIT ? OFFSET ?`)
     .bind(...values, limit, (page - 1) * limit)
@@ -119,8 +120,8 @@ export async function listExpenses(db: Database, options: ExpenseFilter & Expens
 }
 
 // Totals of everything the filter finds, whatever page is shown.
-export async function summarizeExpenses(db: Database, filter: ExpenseFilter): Promise<ExpenseSummary> {
-  const { where, values } = whereOf(filter);
+export async function summarizeExpenses(db: Database, user: number, filter: ExpenseFilter): Promise<ExpenseSummary> {
+  const { where, values } = whereOf(user, filter);
   const { results } = await db
     .prepare(
       `SELECT day, currency, COUNT(*) AS n, SUM(amount) AS amount FROM expenses WHERE ${where} GROUP BY day, currency`,
@@ -136,38 +137,38 @@ export async function summarizeExpenses(db: Database, filter: ExpenseFilter): Pr
   };
 }
 
-export async function expensesOfDay(db: Database, day: string): Promise<ExpenseRow[]> {
-  const { results } = await db.prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE day = ? ORDER BY id`).bind(day).all();
+export async function expensesOfDay(db: Database, user: number, day: string): Promise<ExpenseRow[]> {
+  const { results } = await db.prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE user_id = ? AND day = ? ORDER BY id`).bind(user, day).all();
   return results;
 }
 
-export async function findExpense(db: Database, id: number): Promise<ExpenseRow | null> {
-  return db.prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE id = ?`).bind(id).first();
+export async function findExpense(db: Database, user: number, id: number): Promise<ExpenseRow | null> {
+  return db.prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE user_id = ? AND id = ?`).bind(user, id).first();
 }
 
 // Fields that are not given keep their values. Null when there is no such record.
-export async function updateExpense(db: Database, id: number, changes: Partial<NewExpense>): Promise<ExpenseRow | null> {
+export async function updateExpense(db: Database, user: number, id: number, changes: Partial<NewExpense>): Promise<ExpenseRow | null> {
   const { day = null, amount = null, currency = null, category = null, note = null } = changes;
   return db
     .prepare(
-      `UPDATE expenses SET day = COALESCE(?, day), amount = COALESCE(?, amount), currency = COALESCE(?, currency), category = COALESCE(?, category), note = COALESCE(?, note) WHERE id = ? RETURNING ${EXPENSE_COLUMNS}`,
+      `UPDATE expenses SET day = COALESCE(?, day), amount = COALESCE(?, amount), currency = COALESCE(?, currency), category = COALESCE(?, category), note = COALESCE(?, note) WHERE user_id = ? AND id = ? RETURNING ${EXPENSE_COLUMNS}`,
     )
-    .bind(day, amount, currency, category, note, id)
+    .bind(day, amount, currency, category, note, user, id)
     .first();
 }
 
-export async function deleteExpense(db: Database, id: number): Promise<boolean> {
-  const { meta } = await db.prepare("DELETE FROM expenses WHERE id = ?").bind(id).run();
+export async function deleteExpense(db: Database, user: number, id: number): Promise<boolean> {
+  const { meta } = await db.prepare("DELETE FROM expenses WHERE user_id = ? AND id = ?").bind(user, id).run();
   return meta.changes > 0;
 }
 
-export async function countOfDay(db: Database, day: string): Promise<number> {
-  const row = await db.prepare("SELECT COUNT(*) AS n FROM expenses WHERE day = ?").bind(day).first();
+export async function countOfDay(db: Database, user: number, day: string): Promise<number> {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM expenses WHERE user_id = ? AND day = ?").bind(user, day).first();
   return row.n;
 }
 
-export async function deleteDay(db: Database, day: string): Promise<number> {
-  const { meta } = await db.prepare("DELETE FROM expenses WHERE day = ?").bind(day).run();
+export async function deleteDay(db: Database, user: number, day: string): Promise<number> {
+  const { meta } = await db.prepare("DELETE FROM expenses WHERE user_id = ? AND day = ?").bind(user, day).run();
   return meta.changes;
 }
 
@@ -177,12 +178,12 @@ export async function deleteAll(db: Database): Promise<void> {
 }
 
 // "spent" counts the days up to "until" only.
-export async function sumsByCategory(db: Database, from: string, to: string, until: string): Promise<CategorySum[]> {
+export async function sumsByCategory(db: Database, user: number, from: string, to: string, until: string): Promise<CategorySum[]> {
   const { results } = await db
     .prepare(
-      "SELECT currency, category, SUM(amount) AS total, SUM(CASE WHEN day <= ? THEN amount ELSE 0 END) AS spent FROM expenses WHERE day BETWEEN ? AND ? GROUP BY currency, category ORDER BY currency DESC, total DESC",
+      "SELECT currency, category, SUM(amount) AS total, SUM(CASE WHEN day <= ? THEN amount ELSE 0 END) AS spent FROM expenses WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY currency, category ORDER BY currency DESC, total DESC",
     )
-    .bind(until, from, to)
+    .bind(until, user, from, to)
     .all();
   return results;
 }

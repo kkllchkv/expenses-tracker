@@ -2,7 +2,7 @@ name = "expenses-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 
-# Production: the same database as the bot. Secret: npx wrangler secret put API_TOKEN
+# Production: the same database as the bot. Secrets: API_TOKEN and PASSWORD_PEPPER, see README.md
 [[d1_databases]]
 binding = "DB"
 database_name = "expenses"
@@ -11,6 +11,8 @@ migrations_dir = "../migrations"
 
 [vars]
 DEFAULT_CURRENCY = "VND"
+# "open" lets everybody make an account, "closed" only the owner.
+SIGN_UP = "open"
 
 # The web application is served by the same worker. Build it first: npm run web:build
 # API addresses always go to the worker, any other unknown address gets the application.
@@ -32,4 +34,5 @@ migrations_dir = "../migrations"
 
 [env.test.vars]
 DEFAULT_CURRENCY = "VND"
+SIGN_UP = "open"
 TEST_MODE = "true"

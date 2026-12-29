@@ -9,8 +9,9 @@ Money is an integer in minor units: dong for VND, hundredths for other currencie
 
 ## REQ-API-001: Access
 
-- Every `/api/*` request except `/api/health` and `/api/openapi.json` needs `Authorization: Bearer <token>`.
-- A missing or wrong token gives 401. If the server has no token configured, everything gives 401.
+- Every `/api/*` request except `/api/health`, `/api/openapi.json`, `/api/auth/register` and
+  `/api/auth/login` needs `Authorization: Bearer <token>`: a session token, or the access token of the server.
+- A missing, wrong or expired token gives 401.
 
 ## REQ-API-002: Errors
 
@@ -20,12 +21,17 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 |---|---|---|
 | 400 | `bad_request` | The body is not valid JSON |
 | 401 | `unauthorized` | No valid token |
+| 401 | `wrong_credentials` | Wrong email, password or access token |
+| 403 | `sign_up_closed` | Signing up is closed |
 | 404 | `not_found` | Unknown address or record |
 | 409 | `duplicate_category` | The category name is already in use |
 | 409 | `category_in_use` | Records or scheduled payments use the category to remove |
 | 409 | `not_next_payment` | The payment is already paid or skipped, or its turn has not come |
+| 409 | `email_taken` | The email already has an account |
+| 409 | `owner_exists` | The owner already has an email |
 | 422 | `validation_error` | Wrong or unknown field, wrong type, date that does not exist |
 | 422 | `invalid_format`, `invalid_date` | The text line cannot be read |
+| 429 | `too_many_attempts` | See REQ-ACCOUNT-002 |
 | 503 | `rates_unavailable` | No exchange rate source answers |
 
 ## REQ-API-003: Adding an expense
@@ -76,8 +82,10 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 Exists only where test mode is switched on. Elsewhere these addresses give 404 and the headers
 are ignored.
 
-- `POST /test/reset` removes all records, own categories, budgets and scheduled payments (204).
-- `POST /test/expenses` saves a record from exact fields, `day` and `currency` included (201).
+- `POST /test/reset` removes all data and accounts, only the owner without an email stays (204).
+- `POST /test/users` with `email` and `password` makes an account without the limit of REQ-ACCOUNT-002 and
+  answers like `/api/auth/register`.
+- `POST /test/expenses` saves a record of the signed in account from exact fields, `day` and `currency` included (201).
   Here the category may be `other`.
 - Header `X-Test-Now: 2026-12-27T12:00:00+07:00` sets the current time of the request.
 - Exchange rates are fixed, never live. Per 1 RUB: VND 315, USD 0.012, EUR 0.011, THB 0.39.
@@ -111,3 +119,11 @@ are ignored.
   `due` is the payment the user sees. When it is not the next one, the answer is 409 `not_next_payment` and
   nothing changes, so a repeated request does not pay twice.
 - An unknown id gives 404.
+
+## REQ-API-010: Accounts
+
+- `POST /api/auth/register` with `email` and `password` answers 201 with `token` and `email`. With the
+  optional `ownerToken` it gives the email and the password to the owner (REQ-ACCOUNT-004).
+- `POST /api/auth/login` with `email` and `password` answers 200 with `token` and `email`.
+- `POST /api/auth/logout` ends the current session (204). With the access token it changes nothing.
+- `GET /api/auth/me` returns the `email`, null for an owner without one.

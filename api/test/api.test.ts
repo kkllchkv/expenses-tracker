@@ -7,7 +7,7 @@ const NOW = "2026-12-27T12:00:00+07:00"; // Sunday
 
 let env: any;
 beforeEach(() => {
-  env = { DB: createDatabase(), API_TOKEN: "secret", TEST_MODE: "true", DEFAULT_CURRENCY: "VND" };
+  env = { DB: createDatabase(), API_TOKEN: "secret", PASSWORD_PEPPER: "pepper", SIGN_UP: "open", TEST_MODE: "true", DEFAULT_CURRENCY: "VND" };
 });
 
 interface Options {
@@ -569,6 +569,177 @@ describe("REQ-API-009 scheduled payments", () => {
     assert.equal(removed.body.error.code, "category_in_use");
     await call("POST", "/test/reset");
     assert.deepEqual(await list(), []);
+  });
+});
+
+describe("REQ-ACCOUNT accounts", () => {
+  const ann = { email: "ann@example.com", password: "correct horse" };
+  const register = (body: unknown = ann, headers = {}) => call("POST", "/api/auth/register", { body, token: null, headers });
+  const login = (body: unknown = ann, headers = {}) => call("POST", "/api/auth/login", { body, token: null, headers });
+  const me = (token: string, headers = {}) => call("GET", "/api/auth/me", { token, headers });
+  const at = (time: string) => ({ "X-Test-Now": `2026-12-27T${time}+07:00` });
+
+  it("REQ-ACCOUNT-001 signs up and in, ignoring the case of the email", async () => {
+    const created = await register({ ...ann, email: " Ann@Example.com " });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.email, "ann@example.com");
+    assert.deepEqual((await me(created.body.token)).body, { email: "ann@example.com" });
+    const again = await login({ ...ann, email: "ANN@example.com" });
+    assert.equal(again.status, 200);
+    assert.notEqual(again.body.token, created.body.token);
+    const taken = await register({ ...ann, email: "ANN@EXAMPLE.COM" });
+    assert.deepEqual([taken.status, taken.body.error.code], [409, "email_taken"]);
+  });
+
+  for (const [name, body] of [
+    ["a wrong email", { ...ann, email: "ann" }],
+    ["a short password", { ...ann, password: "1234567" }],
+    ["a long password", { ...ann, password: "x".repeat(129) }],
+    ["no password", { email: ann.email }],
+    ["an unknown field", { ...ann, admin: true }],
+  ] as [string, object][]) {
+    it(`REQ-ACCOUNT-001 rejects ${name}`, async () => assert.equal((await register(body)).status, 422));
+  }
+
+  it("REQ-ACCOUNT-001 can be closed, the owner still gets in", async () => {
+    env.SIGN_UP = "closed";
+    const closed = await register();
+    assert.deepEqual([closed.status, closed.body.error.code], [403, "sign_up_closed"]);
+    assert.equal((await register({ ...ann, ownerToken: "secret" })).status, 201);
+  });
+
+  it("REQ-ACCOUNT-002 answers the same for a wrong password and an unknown email", async () => {
+    await register();
+    const wrong = await login({ ...ann, password: "wrong horse" });
+    assert.deepEqual([wrong.status, wrong.body.error.code], [401, "wrong_credentials"]);
+    assert.deepEqual(await login({ ...ann, email: "bob@example.com" }), wrong);
+  });
+
+  it("REQ-ACCOUNT-002 stops after 5 failures for 15 minutes", async () => {
+    await register();
+    const from = (ip: string, time: string) => ({ ...at(time), "CF-Connecting-IP": ip });
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await login({ ...ann, password: "wrong horse" }, from("1.1.1.1", `12:0${i}:00`))).status, 401);
+    }
+    const stopped = await login(ann, from("1.1.1.1", "12:14:59"));
+    assert.deepEqual([stopped.status, stopped.body.error.code], [429, "too_many_attempts"]);
+    assert.equal((await login(ann, from("2.2.2.2", "12:14:59"))).status, 200);
+    assert.equal((await login(ann, from("1.1.1.1", "12:15:01"))).status, 200);
+  });
+
+  it("REQ-ACCOUNT-002 clears the counter after a success", async () => {
+    await register();
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 4; i++) assert.equal((await login({ ...ann, password: "wrong horse" })).status, 401);
+      assert.equal((await login()).status, 200);
+    }
+  });
+
+  it("REQ-ACCOUNT-002 allows 10 new accounts an hour from one address", async () => {
+    for (let i = 0; i < 10; i++) assert.equal((await register({ ...ann, email: `a${i}@example.com` })).status, 201);
+    assert.equal((await register()).status, 429);
+    assert.equal((await call("POST", "/test/users", { body: ann })).status, 201);
+    assert.equal((await register({ ...ann, email: "z@example.com" }, at("13:00:01"))).status, 201);
+  });
+
+  it("REQ-ACCOUNT-002 ends a session by sign out or after 30 days", async () => {
+    const first = (await register()).body.token;
+    const second = (await login()).body.token;
+    assert.equal((await call("POST", "/api/auth/logout", { token: first })).status, 204);
+    assert.equal((await me(first)).status, 401);
+    assert.equal((await me(second, { "X-Test-Now": "2027-01-26T11:59:59+07:00" })).status, 200);
+    assert.equal((await me(second, { "X-Test-Now": "2027-01-26T12:00:00+07:00" })).status, 401);
+    assert.equal((await call("POST", "/api/auth/logout")).status, 204);
+    assert.equal((await me("secret")).status, 200);
+  });
+
+  it("REQ-ACCOUNT-003 keeps the data of two accounts apart", async () => {
+    const annToken = (await register()).body.token;
+    const bobToken = (await register({ ...ann, email: "bob@example.com" })).body.token;
+    const as = (token: string) => (method: string, path: string, body?: unknown) => call(method, path, { token, body });
+    const a = as(annToken);
+    const b = as(bobToken);
+    const rent = { name: "Rent", category: "custom-1", amount: 5, every: "month", next: "2026-12-27" };
+    assert.equal((await a("POST", "/api/categories", { name: "Cat" })).body.id, "custom-1");
+    await a("POST", "/api/expenses", { category: "custom-1", amount: 100, note: "vet" });
+    await a("PUT", "/api/budgets/total", { amount: 1000 });
+    await a("POST", "/api/schedules", rent);
+
+    // Bob and the owner see nothing.
+    for (const other of [b, as("secret")]) {
+      const list = (await other("GET", "/api/expenses")).body;
+      assert.deepEqual([list.items, list.total, list.sums], [[], 0, []]);
+      assert.deepEqual((await other("GET", "/api/budgets")).body.items, []);
+      assert.deepEqual((await other("GET", "/api/schedules")).body.items, []);
+      for (const period of ["day", "week", "month"]) {
+        assert.deepEqual((await other("GET", `/api/reports/${period}`)).body.groups, []);
+      }
+      assert.ok((await other("GET", "/api/categories")).body.items.every((item: any) => !item.custom));
+    }
+    // Bob cannot touch it.
+    for (const [method, path, body, status] of [
+      ["GET", "/api/expenses/1", undefined, 404],
+      ["PATCH", "/api/expenses/1", { amount: 1 }, 404],
+      ["DELETE", "/api/expenses/1", undefined, 404],
+      ["DELETE", "/api/categories/custom-1", undefined, 404],
+      ["DELETE", "/api/budgets/total", undefined, 404],
+      ["PATCH", "/api/schedules/1", { amount: 1 }, 404],
+      ["DELETE", "/api/schedules/1", undefined, 404],
+      ["POST", "/api/schedules/1/pay", { due: "2026-12-27" }, 404],
+      ["POST", "/api/schedules/1/skip", { due: "2026-12-27" }, 404],
+      ["POST", "/api/expenses", { category: "custom-1", amount: 1 }, 422],
+      ["POST", "/api/schedules", rent, 422],
+      ["PUT", "/api/budgets/custom-1", { amount: 1 }, 404],
+    ] as [string, string, unknown, number][]) {
+      assert.equal((await b(method, path, body)).status, status, `${method} ${path}`);
+    }
+    assert.deepEqual((await b("DELETE", "/api/expenses/today")).body, { deleted: 0 });
+    // The same names and scopes are free for Bob.
+    assert.equal((await b("POST", "/api/categories", { name: "Cat" })).status, 201);
+    assert.equal((await b("PUT", "/api/budgets/total", { amount: 7 })).status, 200);
+    // A comment of Ann does not teach Bob's text lines.
+    assert.equal((await b("POST", "/api/expenses", { text: "vet 5k" })).body.category, "other");
+
+    const mine = (await a("GET", "/api/expenses")).body;
+    assert.deepEqual([mine.total, mine.items[0].amount], [1, 100]);
+    assert.equal((await a("GET", "/api/budgets")).body.items[0].amount, 1000);
+    assert.equal((await a("GET", "/api/schedules")).body.items[0].next, "2026-12-27");
+  });
+
+  it("REQ-ACCOUNT-004 gives the old records to the owner once", async () => {
+    await seed({ category: "drinks", amount: 5 });
+    const wrong = await register({ ...ann, ownerToken: "nope" });
+    assert.deepEqual([wrong.status, wrong.body.error.code], [401, "wrong_credentials"]);
+    const owner = await register({ ...ann, ownerToken: "secret" });
+    assert.equal(owner.status, 201);
+    assert.equal((await call("GET", "/api/expenses", { token: owner.body.token })).body.total, 1);
+    assert.deepEqual((await me("secret")).body, { email: ann.email });
+    const again = await register({ email: "eve@example.com", password: "12345678", ownerToken: "secret" });
+    assert.deepEqual([again.status, again.body.error.code], [409, "owner_exists"]);
+  });
+
+  it("REQ-ACCOUNT-005 stores neither passwords nor tokens", async () => {
+    const { token } = (await register()).body;
+    const stored = JSON.stringify([
+      (await env.DB.prepare("SELECT * FROM users").all()).results,
+      (await env.DB.prepare("SELECT * FROM sessions").all()).results,
+    ]);
+    assert.ok(!stored.includes(ann.password) && !stored.includes(token));
+    env.PASSWORD_PEPPER = "another";
+    assert.equal((await login()).status, 401);
+  });
+
+  it("does not work without the pepper", async () => {
+    env.PASSWORD_PEPPER = undefined;
+    assert.equal((await register()).status, 500);
+  });
+
+  it("starts from the owner after a test reset", async () => {
+    const { token } = (await register({ ...ann, ownerToken: "secret" })).body;
+    await call("POST", "/test/reset");
+    assert.equal((await me(token)).status, 401);
+    assert.deepEqual((await me("secret")).body, { email: null });
+    assert.equal((await add({ category: "drinks", amount: 1 })).status, 201);
   });
 });
 

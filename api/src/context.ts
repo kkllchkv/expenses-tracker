@@ -5,21 +5,36 @@ import type { FetchRates } from "../../db/src/report.ts";
 
 export interface Env {
   DB: Database;
+  // Access as the owner.
   API_TOKEN?: string;
+  // Mixed into password hashes. Changing it makes every password wrong.
+  PASSWORD_PEPPER?: string;
+  // "open" lets everybody make an account.
+  SIGN_UP?: string;
   DEFAULT_CURRENCY?: Currency;
   // "true" only in the test environment, see wrangler.toml.
   TEST_MODE?: string;
 }
 
-export type AppContext = Context<{ Bindings: Env }>;
+// "user" is the id of the signed in account.
+export type AppEnv = { Bindings: Env; Variables: { user: number } };
+export type AppContext = Context<AppEnv>;
 
 export const isTestMode = (env: Env): boolean => env.TEST_MODE === "true";
 
 export const apiError = (code: string, message: string) => ({ error: { code, message } });
 
-export function today(c: AppContext): string {
+// Unix seconds.
+export function now(c: AppContext): number {
   const fixed = isTestMode(c.env) ? Date.parse(c.req.header("X-Test-Now") ?? "") : NaN;
-  return dayOf((Number.isNaN(fixed) ? Date.now() : fixed) / 1000);
+  return Math.floor((Number.isNaN(fixed) ? Date.now() : fixed) / 1000);
+}
+
+export const today = (c: AppContext): string => dayOf(now(c));
+
+export function bearerOf(c: AppContext): string | null {
+  const header = c.req.header("Authorization") ?? "";
+  return header.startsWith("Bearer ") ? header.slice(7) : null;
 }
 
 // How many units of each currency one ruble buys, in the test environment.

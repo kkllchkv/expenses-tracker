@@ -24,6 +24,7 @@ import {
 } from "../../db/src/expenses.ts";
 import { classify, customCategories } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
+import { OWNER } from "../../db/src/users.ts";
 import { formatReport, formatRow } from "./format.ts";
 
 export type { Database };
@@ -59,17 +60,17 @@ interface Period {
 }
 
 async function summary(db: Database, title: string, { records, ...period }: Period): Promise<string> {
-  const loaded = await loadReport(db, period, getRates);
+  const loaded = await loadReport(db, OWNER, period, getRates);
   if (loaded.status === "empty") return `${title}: трат нет.`;
   if (loaded.status === "rates_unavailable") return "Не получилось узнать курс валют, попробуй чуть позже.";
   const { report, days, sources, rates } = loaded;
-  const own = await customCategories(db);
+  const own = await customCategories(db, OWNER);
   return formatReport(title, report, { records, days, target: period.target, sources, rates, own });
 }
 
 // Records of one day with their report.
 async function dayReport(db: Database, label: string, day: string, target: Currency | null): Promise<string> {
-  const records = await expensesOfDay(db, day);
+  const records = await expensesOfDay(db, OWNER, day);
   return summary(db, `${label}, ${day}`, { from: day, to: day, target, records });
 }
 
@@ -127,27 +128,27 @@ export async function handle(
   }
 
   if (command === "list") {
-    const results = await listExpenses(db, { limit: 20 });
+    const results = await listExpenses(db, OWNER, { limit: 20 });
     if (!results.length) return "Трат пока нет.";
-    const own = await customCategories(db);
+    const own = await customCategories(db, OWNER);
     return results.reverse().map((row) => formatRow(row, own)).join("\n");
   }
 
   if (command === "delete") {
     if (!/^#?\d+$/.test(second)) return "Напиши номер записи: /delete 3";
     const id = Number(second.replace("#", ""));
-    return (await deleteExpense(db, id)) ? `Удалил #${id}` : `Записи #${id} нет`;
+    return (await deleteExpense(db, OWNER, id)) ? `Удалил #${id}` : `Записи #${id} нет`;
   }
 
   // Bulk delete exists for today only and needs a confirmation.
   if (command === "clear_today") {
     if (second.toLowerCase() !== "да") {
-      const count = await countOfDay(db, today);
+      const count = await countOfDay(db, OWNER, today);
       return count
         ? `За сегодня записей: ${count}. Чтобы удалить их все, отправь: /clear_today да`
         : "За сегодня записей нет.";
     }
-    return `Удалено записей за сегодня: ${await deleteDay(db, today)}`;
+    return `Удалено записей за сегодня: ${await deleteDay(db, OWNER, today)}`;
   }
 
   if (first.startsWith("/")) return HELP;
@@ -155,13 +156,13 @@ export async function handle(
   const entry = parseEntry(text, { today, defaultCurrency });
   if (!entry.ok) return entry.reason === "date" ? "Такой даты нет. Пиши так: 2026-12-19" : HELP;
 
-  const expense = await classify(db, entry.expense);
+  const expense = await classify(db, OWNER, entry.expense);
   const { amount, currency, category, note, day } = expense;
   // If Telegram sends the same message again, UNIQUE on update_id prevents a second record.
-  const row = await insertExpense(db, expense, updateId);
+  const row = await insertExpense(db, OWNER, expense, updateId);
   if (!row) return "Уже записано.";
   const when = day === today ? "" : `, за ${day}`;
-  const name = categoryName(category, "ru", await customCategories(db));
+  const name = categoryName(category, "ru", await customCategories(db, OWNER));
   const hint = category === "other" ? ". Категорию можно выбрать в приложении." : "";
   return `Записал #${row.id}: ${formatMoney(amount, currency)}, ${name}: ${note}${when}${hint}`;
 }

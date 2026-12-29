@@ -8,7 +8,7 @@
   "scripts": {
     "test": "node --test \"core/test/**/*.test.ts\" \"bot/test/**/*.test.ts\" \"api/test/**/*.test.ts\" \"db/test/**/*.test.ts\" \"web/test/**/*.test.ts\"",
     "typecheck": "tsc",
-    "api:dev": "vite build web && cd api && wrangler d1 migrations apply expenses-test --env test --local && wrangler dev --env test --var API_TOKEN:local-test-token",
+    "api:dev": "vite build web && cd api && wrangler d1 migrations apply expenses-test --env test --local && wrangler dev --env test --var API_TOKEN:local-test-token --var PASSWORD_PEPPER:local-pepper",
     "web:dev": "vite web",
     "web:build": "vite build web",
     "app:deploy": "vite build web && cd api && wrangler deploy --env=\"\""

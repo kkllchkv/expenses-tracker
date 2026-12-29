@@ -1,7 +1,7 @@
 # Expenses tracker
 
-A personal expense tracker. Today it is a Telegram bot on Cloudflare Workers with D1; a web
-application with a JSON API is next.
+An expense tracker: a web application with accounts and a JSON API, and a Telegram bot for its owner.
+Runs on Cloudflare Workers with D1.
 
 ```text
 core/               pure logic: parsing, money, dates, reports, exchange rates
@@ -43,7 +43,8 @@ Start the API, then in a second terminal:
 npm run web:dev
 ```
 
-Open http://localhost:5173 and sign in with `local-test-token`.
+Open http://localhost:5173 and create an account. To see the data of the owner, choose "I have an access
+token" there and enter `local-test-token`.
 
 ## Deploy
 
@@ -72,12 +73,21 @@ npm run app:deploy
 cd bot && npx wrangler deploy
 ```
 
-Once, after the first deploy, set the access token. Use a long random one, `openssl rand -hex 32`
-makes it. Until it is set the API answers 401 to everything.
+Once, before the first deploy with accounts, set two secrets. Use long random values, `openssl rand -hex 32`
+makes them. `PASSWORD_PEPPER` is mixed into password hashes: keep a copy, because without the same value
+nobody can sign in with a password.
 
 ```bash
 cd api && npx wrangler secret put API_TOKEN --env=""
 ```
+
+```bash
+cd api && npx wrangler secret put PASSWORD_PEPPER --env=""
+```
+
+Then open the application, choose "Create account", "I have an access token", and enter `API_TOKEN`: this
+account gets everything saved before and everything the bot saves. `SIGN_UP = "closed"` in
+`api/wrangler.toml` stops new accounts.
 
 Exchange rates: [Frankfurter](https://frankfurter.dev), with
 [ExchangeRate-API](https://www.exchangerate-api.com) as a backup.

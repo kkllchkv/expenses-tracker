@@ -1,13 +1,16 @@
 // JSON API of the expense tracker: Cloudflare Worker + D1.
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { HTTPException } from "hono/http-exception";
-import { apiError, isTestMode, type AppContext, type Env } from "./context.ts";
+import { OWNER, userOfSession } from "../../db/src/users.ts";
+import { registerAuthRoutes } from "./authRoutes.ts";
+import { apiError, bearerOf, isTestMode, now, type AppContext, type AppEnv } from "./context.ts";
+import { sameText, sha256 } from "./crypto.ts";
 import { registerRoutes } from "./routes.ts";
 import { registerTestRoutes } from "./testRoutes.ts";
 
-const PUBLIC = ["/api/health", "/api/openapi.json"];
+const PUBLIC = ["/api/health", "/api/openapi.json", "/api/auth/register", "/api/auth/login"];
 
-const app = new OpenAPIHono<{ Bindings: Env }>({
+const app = new OpenAPIHono<AppEnv>({
   defaultHook: (result, c) => {
     if (result.success) return;
     const message = result.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ");
@@ -15,18 +18,11 @@ const app = new OpenAPIHono<{ Bindings: Env }>({
   },
 });
 
-// Compares digests, so the response time does not depend on how much of the token matches.
-async function sameToken(given: string, expected: string): Promise<boolean> {
-  const digest = async (value: string) =>
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-  const [a, b] = await Promise.all([digest(given), digest(expected)]);
-  return a.reduce((difference, byte, i) => difference | (byte ^ b[i]), 0) === 0;
-}
-
-async function authorized(c: AppContext): Promise<boolean> {
-  const header = c.req.header("Authorization") ?? "";
-  const expected = c.env.API_TOKEN;
-  return Boolean(expected) && header.startsWith("Bearer ") && sameToken(header.slice(7), expected!);
+async function userOf(c: AppContext): Promise<number | null> {
+  const token = bearerOf(c);
+  if (!token) return null;
+  if (c.env.API_TOKEN && (await sameText(token, c.env.API_TOKEN))) return OWNER;
+  return userOfSession(c.env.DB, await sha256(token), now(c));
 }
 
 app.use("/test/*", async (c, next) => {
@@ -35,11 +31,17 @@ app.use("/test/*", async (c, next) => {
 });
 
 app.use("*", async (c, next) => {
-  if (PUBLIC.includes(c.req.path) || (await authorized(c))) return next();
+  if (PUBLIC.includes(c.req.path)) return next();
+  const user = await userOf(c);
+  if (user) {
+    c.set("user", user);
+    return next();
+  }
   return c.json(apiError("unauthorized", "A valid bearer token is required"), 401);
 });
 
 app.openAPIRegistry.registerComponent("securitySchemes", "bearer", { type: "http", scheme: "bearer" });
+registerAuthRoutes(app);
 registerRoutes(app);
 registerTestRoutes(app);
 app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Expenses API", version: "1.0.0" } });

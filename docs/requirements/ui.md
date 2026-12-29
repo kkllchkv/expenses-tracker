@@ -7,16 +7,19 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 
 ## REQ-UI-001: Sign in
 
-- Without a saved token every address shows the sign-in screen with one field, "Access token".
-- A wrong token shows an error and stays on the screen. A valid one opens the requested page.
-- The token is kept in the browser until "Sign out". A 401 answer later returns to the sign-in screen.
+- Without a session every address shows the sign-in screen: email, password and "Sign in".
+- "Create account" switches to the sign-up form. There "I have an access token" opens a field for the
+  token of the owner (REQ-ACCOUNT-004).
+- An error is shown under the fields and the typed values stay. On success the requested page opens.
+- The session is kept in the browser until "Sign out". A 401 answer later returns to the sign-in screen.
+  Data of the previous account is never shown to the next one.
 
 ## REQ-UI-002: Layout
 
-- A sidebar with "Home", "Transactions", "Scheduled", "Budgets", "Categories" and "Sign out"; the current page is highlighted.
+- A sidebar with "Home", "Transactions", "Scheduled", "Budgets", "Categories" and "Account"; the current page is highlighted.
 - "Add expense" is on Home; Transactions has its own form. The `N` key opens the
   window on every page when no field has focus.
-- On narrow screens the sidebar becomes a bar at the bottom and "Sign out" moves to the top.
+- On narrow screens the sidebar becomes a bar at the bottom and "Account" moves to the top.
 
 ## REQ-UI-003: Add expense
 
@@ -95,6 +98,10 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 - "Paid" saves the expense and "Skip" does not; both show the following payment and a message.
 - "Add payment" and "Edit" open a window with the fields of REQ-SCHEDULE-001. Everything is required.
 - Deleting asks for confirmation. Without payments the page says "No scheduled payments".
+
+## REQ-UI-011: Account
+
+- The email of the account and "Sign out".
 
 ## REQ-UI-007: Testability
 

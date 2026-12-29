@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from "node:test";
 import { handle } from "../src/handle.ts";
 import worker from "../src/index.ts";
 import { addCategory } from "../../db/src/categories.ts";
+import { OWNER } from "../../db/src/users.ts";
 import { createDatabase } from "../../db/src/testing/d1.ts";
 
 const date = Date.UTC(2026, 11, 27, 5) / 1000; // 2026-12-27, noon in Vietnam
@@ -32,7 +33,7 @@ describe("handle", () => {
   });
 
   it("uses own categories by name", async () => {
-    await addCategory(db, "Кошка");
+    await addCategory(db, OWNER, "Кошка");
     assert.equal(await send("кошка 50к"), "Записал #1: 50 000 ₫, Кошка: кошка");
     assert.match(await send("/today"), /ТРАТЫ:\nКошка: 50 000 ₫/);
     assert.match(await send("/list"), /Кошка: кошка$/);

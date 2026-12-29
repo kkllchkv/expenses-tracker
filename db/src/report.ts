@@ -16,12 +16,12 @@ export type LoadedReport =
   | { status: "rates_unavailable" };
 
 export async function loadReport(
-  db: Database,
+  db: Database, user: number,
   period: { from: string; to: string; until?: string; target: Currency | null },
   fetchRates: FetchRates,
 ): Promise<LoadedReport> {
   const { from, to, until, target } = period;
-  const rows = await sumsByCategory(db, from, to, until ?? to);
+  const rows = await sumsByCategory(db, user, from, to, until ?? to);
   if (!rows.length) return { status: "empty" };
 
   const sources = target ? currenciesToConvert(rows, target) : [];

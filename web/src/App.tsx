@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router";
-import { setUnauthorizedHandler, token } from "./api.ts";
+import { Account } from "./Account.tsx";
+import { api, setUnauthorizedHandler, token } from "./api.ts";
 import { Budgets } from "./Budgets.tsx";
 import { Categories } from "./Categories.tsx";
 import { ExpenseDialog } from "./ExpenseDialog.tsx";
@@ -18,6 +19,8 @@ const PAGES = [
   { path: "/categories", title: "Categories" },
 ];
 
+const ACCOUNT = { path: "/account", title: "Account" };
+
 export function App() {
   const client = useQueryClient();
   const [signedIn, setSignedIn] = useState(() => Boolean(token.get()));
@@ -25,12 +28,17 @@ export function App() {
   const { pathname } = useLocation();
 
   const signOut = () => {
+    // The session ends on the server too. Without a connection it expires by itself.
+    if (token.get()) api.logout().catch(() => {});
+    leave();
+  };
+  const leave = () => {
     token.clear();
     client.clear();
     setAdding(false);
     setSignedIn(false);
   };
-  useEffect(() => setUnauthorizedHandler(signOut), []);
+  useEffect(() => setUnauthorizedHandler(leave), []);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -54,14 +62,14 @@ export function App() {
         {PAGES.map((page) => (
           <NavLink key={page.path} to={page.path} end className="nav">{page.title}</NavLink>
         ))}
-        <button className="nav hidden text-muted md:mt-auto md:block" onClick={signOut}>Sign out</button>
+        <NavLink to={ACCOUNT.path} className="nav hidden text-muted md:mt-auto md:block">{ACCOUNT.title}</NavLink>
       </nav>
 
       <main className="mx-auto w-full max-w-5xl p-4 md:p-6">
         <header className="mb-5 flex items-center gap-3">
-          <h1 className="mr-auto text-3xl font-bold">{PAGES.find((page) => page.path === pathname)?.title}</h1>
+          <h1 className="mr-auto text-3xl font-bold">{[...PAGES, ACCOUNT].find((page) => page.path === pathname)?.title}</h1>
           {/* The bar at the bottom of a narrow screen has no room for it. */}
-          <button className="order-last text-sm text-muted md:hidden" onClick={signOut}>Sign out</button>
+          <NavLink to={ACCOUNT.path} className="order-last text-sm text-muted md:hidden">{ACCOUNT.title}</NavLink>
           {pathname === "/" && (
             <button className="button" onClick={() => setAdding(true)} aria-keyshortcuts="n">+ Add expense</button>
           )}
@@ -72,6 +80,7 @@ export function App() {
           <Route path="/scheduled" element={<Schedules />} />
           <Route path="/budgets" element={<Budgets />} />
           <Route path="/categories" element={<Categories />} />
+          <Route path={ACCOUNT.path} element={<Account onSignOut={signOut} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
