@@ -11,6 +11,8 @@ import {
 // The part of D1 we use.
 export interface Database {
   prepare(sql: string): any;
+  // Runs the statements in one transaction.
+  batch(statements: any[]): Promise<{ results: any[] }[]>;
 }
 
 export interface ExpenseRow {
@@ -22,14 +24,14 @@ export interface ExpenseRow {
   note: string;
 }
 
-const COLUMNS = "id, day, amount, currency, category, note";
+export const EXPENSE_COLUMNS = "id, day, amount, currency, category, note";
 
 // Null when this Telegram update is already saved. The API has no update id and passes null.
 export async function insertExpense(db: Database, expense: NewExpense, updateId: number | null): Promise<ExpenseRow | null> {
   const { day, amount, currency, category, note } = expense;
   return db
     .prepare(
-      `INSERT INTO expenses (update_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(update_id) DO NOTHING RETURNING ${COLUMNS}`,
+      `INSERT INTO expenses (update_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(update_id) DO NOTHING RETURNING ${EXPENSE_COLUMNS}`,
     )
     .bind(updateId, day, amount, currency, category, note)
     .first();
@@ -110,7 +112,7 @@ export async function listExpenses(db: Database, options: ExpenseFilter & Expens
   const { sort = "newest", limit, page = 1 } = options;
   const { where, values } = whereOf(options);
   const { results } = await db
-    .prepare(`SELECT ${COLUMNS} FROM expenses WHERE ${where} ORDER BY ${ORDER[sort]} LIMIT ? OFFSET ?`)
+    .prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE ${where} ORDER BY ${ORDER[sort]} LIMIT ? OFFSET ?`)
     .bind(...values, limit, (page - 1) * limit)
     .all();
   return results;
@@ -135,12 +137,12 @@ export async function summarizeExpenses(db: Database, filter: ExpenseFilter): Pr
 }
 
 export async function expensesOfDay(db: Database, day: string): Promise<ExpenseRow[]> {
-  const { results } = await db.prepare(`SELECT ${COLUMNS} FROM expenses WHERE day = ? ORDER BY id`).bind(day).all();
+  const { results } = await db.prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE day = ? ORDER BY id`).bind(day).all();
   return results;
 }
 
 export async function findExpense(db: Database, id: number): Promise<ExpenseRow | null> {
-  return db.prepare(`SELECT ${COLUMNS} FROM expenses WHERE id = ?`).bind(id).first();
+  return db.prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE id = ?`).bind(id).first();
 }
 
 // Fields that are not given keep their values. Null when there is no such record.
@@ -148,7 +150,7 @@ export async function updateExpense(db: Database, id: number, changes: Partial<N
   const { day = null, amount = null, currency = null, category = null, note = null } = changes;
   return db
     .prepare(
-      `UPDATE expenses SET day = COALESCE(?, day), amount = COALESCE(?, amount), currency = COALESCE(?, currency), category = COALESCE(?, category), note = COALESCE(?, note) WHERE id = ? RETURNING ${COLUMNS}`,
+      `UPDATE expenses SET day = COALESCE(?, day), amount = COALESCE(?, amount), currency = COALESCE(?, currency), category = COALESCE(?, category), note = COALESCE(?, note) WHERE id = ? RETURNING ${EXPENSE_COLUMNS}`,
     )
     .bind(day, amount, currency, category, note, id)
     .first();

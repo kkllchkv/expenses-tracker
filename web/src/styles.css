@@ -52,7 +52,7 @@ body {
   input[type="date"].input::-webkit-calendar-picker-indicator { @apply opacity-0; }
   .label { @apply mb-1 block text-sm text-muted; }
   .error { @apply block text-sm text-danger; }
-  .nav { @apply flex-auto cursor-pointer rounded-xl px-1.5 py-2.5 text-center text-sm font-semibold whitespace-nowrap md:flex-none md:px-3 md:text-left md:text-base; }
+  .nav { @apply flex-auto cursor-pointer rounded-xl px-1 py-2.5 text-center text-xs font-semibold whitespace-nowrap md:flex-none md:px-3 md:text-left md:text-base; }
   .nav[aria-current="page"] { @apply bg-field; }
   .dialog { @apply m-auto w-[min(26rem,calc(100vw-2rem))] text-white backdrop:bg-black/70; }
 }

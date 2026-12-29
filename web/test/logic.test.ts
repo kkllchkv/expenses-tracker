@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chartRange, checkAmountRange, checkExpense, convert, formatAmount, groupByDay, periodRange, readAmount, sumByDay, typedAmount } from "../src/logic.ts";
+import { chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupByDay, periodRange, readAmount, sumByDay, typedAmount } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -72,6 +72,15 @@ describe("grouping", () => {
 });
 
 describe("REQ-UI-005 day totals", () => {
+});
+
+describe("REQ-UI-010 day of a payment", () => {
+  for (const [day, text] of [
+    ["2026-12-01", "Overdue"], ["2026-12-28", "Overdue"], ["2026-12-29", "Today"],
+    ["2026-12-30", "Tomorrow"], ["2026-12-31", "In 2 days"], ["2027-01-29", "In 31 days"],
+  ] as const) {
+    it(`${day} is "${text}"`, () => assert.equal(dueText(day, "2026-12-29"), text));
+  }
 });
 
 describe("REQ-UI-005 amount filter", () => {

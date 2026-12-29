@@ -3,6 +3,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import { deleteAllBudgets } from "../../db/src/budgets.ts";
 import { deleteAllCategories, isAvailable } from "../../db/src/categories.ts";
 import { deleteAll, insertExpense } from "../../db/src/expenses.ts";
+import { deleteAllSchedules } from "../../db/src/schedules.ts";
 import { apiError, today, type Env } from "./context.ts";
 import { fieldsExpense } from "./schemas.ts";
 
@@ -11,6 +12,7 @@ export function registerTestRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
     await deleteAll(c.env.DB);
     await deleteAllCategories(c.env.DB);
     await deleteAllBudgets(c.env.DB);
+    await deleteAllSchedules(c.env.DB);
     return c.body(null, 204);
   });
 

@@ -6,12 +6,14 @@ import { Budgets } from "./Budgets.tsx";
 import { Categories } from "./Categories.tsx";
 import { ExpenseDialog } from "./ExpenseDialog.tsx";
 import { Home } from "./Home.tsx";
+import { Schedules } from "./Schedules.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Transactions } from "./Transactions.tsx";
 
 const PAGES = [
   { path: "/", title: "Home" },
   { path: "/transactions", title: "Transactions" },
+  { path: "/scheduled", title: "Scheduled" },
   { path: "/budgets", title: "Budgets" },
   { path: "/categories", title: "Categories" },
 ];
@@ -67,6 +69,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/transactions" element={<Transactions />} />
+          <Route path="/scheduled" element={<Schedules />} />
           <Route path="/budgets" element={<Budgets />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="*" element={<Navigate to="/" replace />} />

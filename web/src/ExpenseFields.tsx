@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
-import { checkExpense, type ExpenseForm, type FormErrors } from "./logic.ts";
+import { checkExpense, type CheckedExpense, type ExpenseForm, type FormErrors } from "./logic.ts";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
 
 const empty = (): ExpenseForm => ({ amount: "", category: "", currency: "VND", day: today(), note: "" });
 
 // State and validation of an expense form.
-export function useExpenseForm(onValid: (expense: object) => void, initial?: ExpenseForm) {
+export function useExpenseForm(onValid: (expense: CheckedExpense) => void, initial?: ExpenseForm) {
   const [form, setForm] = useState(initial ?? empty);
   const [errors, setErrors] = useState<FormErrors>({});
 

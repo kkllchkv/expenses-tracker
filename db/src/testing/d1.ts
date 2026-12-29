@@ -14,6 +14,18 @@ export function createDatabase(migrations = Infinity) {
   return {
     // Applies the migrations left out above.
     migrate: () => apply(files.slice(migrations)),
+    // D1 runs a batch as one transaction. Here nothing can get in between: it has no awaits.
+    batch: async (statements: any[]) => {
+      sqlite.exec("BEGIN");
+      try {
+        const answers = statements.map((statement) => ({ results: statement.rows() }));
+        sqlite.exec("COMMIT");
+        return answers;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
     prepare(sql: string) {
       const statement = sqlite.prepare(sql);
       let values: any[] = [];
@@ -22,7 +34,8 @@ export function createDatabase(migrations = Infinity) {
           values = args;
           return prepared;
         },
-        all: async () => ({ results: statement.all(...values).map((row) => ({ ...row })) }),
+        rows: () => statement.all(...values).map((row) => ({ ...row })),
+        all: async () => ({ results: prepared.rows() }),
         first: async () => {
           const row = statement.get(...values);
           return row ? { ...row } : null;

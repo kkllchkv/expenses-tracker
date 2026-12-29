@@ -19,8 +19,10 @@ export async function addCategory(db: Database, name: string): Promise<Category 
 
 export async function removeCategory(db: Database, id: string): Promise<"removed" | "used" | "missing"> {
   const { meta } = await db
-    .prepare(`DELETE FROM categories WHERE ${ID} = ? AND NOT EXISTS (SELECT 1 FROM expenses WHERE category = ?)`)
-    .bind(id, id)
+    .prepare(
+      `DELETE FROM categories WHERE ${ID} = ? AND NOT EXISTS (SELECT 1 FROM expenses WHERE category = ?) AND NOT EXISTS (SELECT 1 FROM schedules WHERE category = ?)`,
+    )
+    .bind(id, id, id)
     .run();
   if (meta.changes > 0) {
     await db.prepare("DELETE FROM budgets WHERE category = ?").bind(id).run();

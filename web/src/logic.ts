@@ -1,5 +1,5 @@
 // Pure logic of the web application, without React.
-import { countDays, isRealDay, mondayOf, parseExpense, scale, type Currency } from "../../core/src/index.ts";
+import { countDays, daysUntil, isRealDay, mondayOf, parseExpense, scale, type Currency, type Every } from "../../core/src/index.ts";
 
 export interface Expense {
   id: number;
@@ -93,6 +93,17 @@ export function checkAmountRange(from: string, to: string, currency: Currency) {
   return { errors, range };
 }
 
+export const EVERY_TEXT: Record<Every, string> = { week: "Every week", month: "Every month", year: "Every year" };
+
+export function dueText(day: string, today: string): string {
+  const days = daysUntil(day, today);
+  if (days < 0) return "Overdue";
+  return days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+}
+
+export const shortDay = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+
 export type ReportPeriod = "day" | "week" | "month";
 
 export function chartRange(period: ReportPeriod, today: string): { from: string; to: string } {
@@ -124,6 +135,8 @@ export interface ExpenseForm {
 }
 
 export type FormErrors = Partial<Record<"amount" | "category" | "day", string>>;
+
+export type CheckedExpense = Omit<ExpenseForm, "amount"> & { amount: number };
 
 // Shared by the quick add row and the "Add expense" window.
 export function checkExpense(form: ExpenseForm) {

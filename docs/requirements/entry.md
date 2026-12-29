@@ -57,5 +57,5 @@ The bot names the chosen category in its answer.
 
 - A name is 1 to 40 characters, trimmed. A name already in use, built in ones included, is rejected in
   any letter case.
-- An own category can be removed only while no record uses it. Built in ones cannot be removed.
+- An own category can be removed only while no record or scheduled payment uses it. Built in ones cannot be removed.
 - Order everywhere: own categories first, newest first, then the built in ones.

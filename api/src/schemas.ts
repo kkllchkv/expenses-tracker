@@ -1,6 +1,6 @@
 // Shapes of requests and responses. The OpenAPI document is generated from them.
 import { z } from "@hono/zod-openapi";
-import { CURRENCY_CODES, isRealDay } from "../../core/src/index.ts";
+import { CURRENCY_CODES, EVERY, isRealDay } from "../../core/src/index.ts";
 
 const day = z
   .string()
@@ -73,6 +73,27 @@ export const budgetList = z
   })
   .openapi("BudgetList");
 export const budgetParam = z.object({ category: z.string() });
+
+const scheduleFields = z.strictObject({
+  name: z.string().trim().min(1).max(100).openapi({ example: "Rent" }),
+  category: categoryId,
+  amount,
+  currency: currency.optional(),
+  every: z.enum(EVERY),
+  next: day,
+});
+export const newSchedule = scheduleFields.openapi("NewSchedule");
+export const scheduleChange = scheduleFields
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0, "Nothing to change")
+  .refine((changes) => !changes.currency || changes.amount, "A new currency needs a new amount")
+  .openapi("ScheduleChange");
+export const schedule = scheduleFields
+  .extend({ id: z.number().int(), currency, status: z.enum(["overdue", "today", "soon", "later"]) })
+  .openapi("Schedule");
+export const scheduleList = z.strictObject({ items: z.array(schedule) }).openapi("ScheduleList");
+export const scheduleDue = z.strictObject({ due: day }).openapi("ScheduleDue");
+export const paidSchedule = z.strictObject({ expense, schedule }).openapi("PaidSchedule");
 
 export const report = z
   .strictObject({

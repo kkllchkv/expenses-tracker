@@ -449,6 +449,129 @@ describe("REQ-API-008 budgets", () => {
   });
 });
 
+describe("REQ-API-009 scheduled payments", () => {
+  const rent = { name: "Rent", category: "home", amount: 9_000_000, every: "month", next: "2026-12-31" };
+  const create = (body: unknown = rent) => call("POST", "/api/schedules", { body });
+  const change = (body: unknown, id = 1) => call("PATCH", `/api/schedules/${id}`, { body });
+  const act = (action: "pay" | "skip", due: string, id = 1) =>
+    call("POST", `/api/schedules/${id}/${action}`, { body: { due } });
+  const list = async () => (await call("GET", "/api/schedules")).body.items;
+  const expenses = async () => (await call("GET", "/api/expenses")).body.items;
+
+  it("adds and lists the nearest first", async () => {
+    const added = await create();
+    assert.equal(added.status, 201);
+    assert.deepEqual(added.body, { id: 1, ...rent, currency: "VND", status: "later" });
+    await create({ ...rent, name: "Gym", next: "2026-12-28" });
+    await create({ ...rent, name: "Phone", next: "2026-12-28", currency: "USD", every: "week" });
+    await create({ ...rent, name: "Domain", next: "2026-11-30", every: "year" });
+    assert.deepEqual(
+      (await list()).map((item: any) => [item.name, item.status]),
+      [["Domain", "overdue"], ["Gym", "soon"], ["Phone", "soon"], ["Rent", "later"]],
+    );
+  });
+
+  it("pays once: saves an expense of today and moves to the following payment", async () => {
+    await create();
+    const paid = await act("pay", "2026-12-31");
+    assert.equal(paid.status, 201);
+    const expense = { id: 1, day: "2026-12-27", amount: 9_000_000, currency: "VND", category: "home", note: "Rent" };
+    assert.deepEqual(paid.body.expense, expense);
+    assert.equal(paid.body.schedule.next, "2027-01-31");
+    const again = await act("pay", "2026-12-31");
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error.code, "not_next_payment");
+    assert.deepEqual(await expenses(), [expense]);
+    assert.equal((await list())[0].next, "2027-01-31");
+  });
+
+  it("pays once when two requests come together", async () => {
+    await create();
+    const answers = await Promise.all([act("pay", "2026-12-31"), act("pay", "2026-12-31"), act("skip", "2026-12-31")]);
+    assert.deepEqual(answers.map((answer) => answer.status).sort().slice(1), [409, 409]);
+    assert.equal((await list())[0].next, "2027-01-31");
+    assert.ok((await expenses()).length <= 1);
+  });
+
+  it("skips without an expense and keeps the 31st", async () => {
+    await create();
+    for (const [due, next] of [["2026-12-31", "2027-01-31"], ["2027-01-31", "2027-02-28"], ["2027-02-28", "2027-03-31"]]) {
+      const skipped = await act("skip", due!);
+      assert.equal(skipped.status, 200);
+      assert.equal(skipped.body.next, next);
+    }
+    assert.deepEqual(await expenses(), []);
+  });
+
+  it("keeps missed payments one by one", async () => {
+    await create({ ...rent, next: "2026-10-31" });
+    assert.equal((await act("pay", "2026-10-31")).body.schedule.next, "2026-11-30");
+    assert.equal((await act("pay", "2026-11-30")).body.schedule.status, "later");
+    assert.equal((await act("pay", "2027-01-31")).status, 409);
+  });
+
+  it("REQ-SCHEDULE-002 changes fields and keeps the rhythm until the day changes", async () => {
+    await create();
+    await act("skip", "2026-12-31");
+    await act("skip", "2027-01-31");
+    const same = await change({ name: "Flat", amount: 5, next: "2027-02-28", every: "month" });
+    assert.equal(same.status, 200);
+    assert.deepEqual([same.body.name, same.body.amount, same.body.next], ["Flat", 5, "2027-02-28"]);
+    assert.equal((await act("skip", "2027-02-28")).body.next, "2027-03-31");
+    await change({ next: "2027-04-10" });
+    assert.equal((await act("skip", "2027-04-10")).body.next, "2027-05-10");
+    await change({ every: "week" });
+    assert.equal((await act("skip", "2027-05-10")).body.next, "2027-05-17");
+  });
+
+  for (const [name, body] of [
+    ["an empty name", { name: " " }],
+    ["no category by hand", { category: "other" }],
+    ["an unknown category", { category: "nope" }],
+    ["a zero amount", { amount: 0 }],
+    ["an unknown period", { every: "day" }],
+    ["a wrong day", { next: "2027-02-29" }],
+    ["an unknown field", { status: "today" }],
+  ] as [string, object][]) {
+    it(`rejects ${name}`, async () => {
+      assert.equal((await create({ ...rent, ...body })).status, 422);
+      await create();
+      assert.equal((await change(body)).status, 422);
+      assert.equal((await list()).length, 1);
+    });
+  }
+
+  it("rejects an empty change, a currency without an amount and a missing field", async () => {
+    await create();
+    assert.equal((await change({})).status, 422);
+    assert.equal((await change({ currency: "USD" })).status, 422);
+    const { next: _, ...rest } = rent;
+    assert.equal((await create(rest)).status, 422);
+    assert.equal((await call("POST", "/api/schedules/1/pay", { body: {} })).status, 422);
+  });
+
+  it("removes a payment and keeps its expenses", async () => {
+    await create();
+    await act("pay", "2026-12-31");
+    assert.equal((await call("DELETE", "/api/schedules/1")).status, 204);
+    assert.equal((await expenses()).length, 1);
+    assert.equal((await call("DELETE", "/api/schedules/1")).status, 404);
+    assert.equal((await change({ amount: 5 })).status, 404);
+    assert.equal((await act("pay", "2027-01-31")).status, 404);
+    assert.equal((await act("skip", "2027-01-31")).status, 404);
+  });
+
+  it("protects its own category and goes away with the test reset", async () => {
+    await call("POST", "/api/categories", { body: { name: "Cat" } });
+    await create({ ...rent, category: "custom-1" });
+    const removed = await call("DELETE", "/api/categories/custom-1");
+    assert.equal(removed.status, 409);
+    assert.equal(removed.body.error.code, "category_in_use");
+    await call("POST", "/test/reset");
+    assert.deepEqual(await list(), []);
+  });
+});
+
 describe("REQ-API-006 test environment", () => {
   it("resets the data", async () => {
     await add({ text: "coffee 1k" });

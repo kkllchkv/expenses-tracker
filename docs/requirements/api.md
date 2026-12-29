@@ -22,7 +22,8 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 | 401 | `unauthorized` | No valid token |
 | 404 | `not_found` | Unknown address or record |
 | 409 | `duplicate_category` | The category name is already in use |
-| 409 | `category_in_use` | Records use the category to remove |
+| 409 | `category_in_use` | Records or scheduled payments use the category to remove |
+| 409 | `not_next_payment` | The payment is already paid or skipped, or its turn has not come |
 | 422 | `validation_error` | Wrong or unknown field, wrong type, date that does not exist |
 | 422 | `invalid_format`, `invalid_date` | The text line cannot be read |
 | 503 | `rates_unavailable` | No exchange rate source answers |
@@ -75,7 +76,7 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 Exists only where test mode is switched on. Elsewhere these addresses give 404 and the headers
 are ignored.
 
-- `POST /test/reset` removes all records, own categories and budgets (204).
+- `POST /test/reset` removes all records, own categories, budgets and scheduled payments (204).
 - `POST /test/expenses` saves a record from exact fields, `day` and `currency` included (201).
   Here the category may be `other`.
 - Header `X-Test-Now: 2026-12-27T12:00:00+07:00` sets the current time of the request.
@@ -97,3 +98,16 @@ are ignored.
 - `PUT /api/budgets/{category}` with `amount` and optional `currency` creates or replaces a budget (200).
   An unknown category, `other` included, gives 404.
 - `DELETE /api/budgets/{category}` removes it (204), 404 if there is none.
+
+## REQ-API-009: Scheduled payments
+
+- `GET /api/schedules` lists `id`, `name`, `category`, `amount`, `currency`, `every`, `next`, `status`:
+  the nearest payment first, then by id.
+- `POST /api/schedules` with `name`, `category`, `amount`, `every`, `next` and optional `currency` adds one (201).
+- `PATCH /api/schedules/{id}` changes the given fields. A new currency needs a new amount.
+- `DELETE /api/schedules/{id}` removes it (204).
+- `POST /api/schedules/{id}/pay` with `{"due": "YYYY-MM-DD"}` returns the saved `expense` and the moved
+  `schedule` (201). `POST /api/schedules/{id}/skip` with the same body returns the moved schedule (200).
+  `due` is the payment the user sees. When it is not the next one, the answer is 409 `not_next_payment` and
+  nothing changes, so a repeated request does not pay twice.
+- An unknown id gives 404.

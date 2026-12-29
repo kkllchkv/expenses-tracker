@@ -1,6 +1,6 @@
 // Public API: one route definition and one handler per operation.
 import { createRoute, type OpenAPIHono, type z } from "@hono/zod-openapi";
-import { listCategories, mondayOf, monthRange, parseEntry, type Currency, type NewExpense } from "../../core/src/index.ts";
+import { listCategories, mondayOf, monthRange, parseEntry, scheduleStatus, type Currency, type NewExpense } from "../../core/src/index.ts";
 import {
   deleteDay,
   deleteExpense,
@@ -15,6 +15,14 @@ import {
 import { loadBudgets, removeBudget, saveBudget } from "../../db/src/budgets.ts";
 import { addCategory, categoriesNamed, classify, customCategories, isAvailable, removeCategory } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
+import {
+  addSchedule,
+  handlePayment,
+  listSchedules,
+  removeSchedule,
+  updateSchedule,
+  type ScheduleRow,
+} from "../../db/src/schedules.ts";
 import { apiError, ratesFor, today, type AppContext, type Env } from "./context.ts";
 import * as schemas from "./schemas.ts";
 
@@ -140,6 +148,56 @@ const deleteBudget = createRoute({
   responses: { 204: { description: "Removed" }, ...notFound, ...failures },
 });
 
+const jsonBody = <T>(schema: T) => ({ required: true, content: { "application/json": { schema } } });
+const notNext = { 409: json(schemas.error, "Not the next payment") };
+
+const schedules = createRoute({
+  method: "get",
+  path: "/api/schedules",
+  security,
+  responses: { 200: json(schemas.scheduleList, "The nearest payment first"), ...failures },
+});
+
+const createSchedule = createRoute({
+  method: "post",
+  path: "/api/schedules",
+  security,
+  request: { body: jsonBody(schemas.newSchedule) },
+  responses: { 201: json(schemas.schedule, "Added"), ...failures },
+});
+
+const changeSchedule = createRoute({
+  method: "patch",
+  path: "/api/schedules/{id}",
+  security,
+  request: { params: schemas.idParam, body: jsonBody(schemas.scheduleChange) },
+  responses: { 200: json(schemas.schedule, "The changed payment"), ...notFound, ...failures },
+});
+
+const deleteSchedule = createRoute({
+  method: "delete",
+  path: "/api/schedules/{id}",
+  security,
+  request: { params: schemas.idParam },
+  responses: { 204: { description: "Removed" }, ...notFound, ...failures },
+});
+
+const paySchedule = createRoute({
+  method: "post",
+  path: "/api/schedules/{id}/pay",
+  security,
+  request: { params: schemas.idParam, body: jsonBody(schemas.scheduleDue) },
+  responses: { 201: json(schemas.paidSchedule, "Saved as an expense"), ...notFound, ...notNext, ...failures },
+});
+
+const skipSchedule = createRoute({
+  method: "post",
+  path: "/api/schedules/{id}/skip",
+  security,
+  request: { params: schemas.idParam, body: jsonBody(schemas.scheduleDue) },
+  responses: { 200: json(schemas.schedule, "Moved to the following payment"), ...notFound, ...notNext, ...failures },
+});
+
 const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
   createRoute({
     method: "get",
@@ -154,6 +212,8 @@ const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
   });
 
 const noRates = apiError("rates_unavailable", "No exchange rate source answers");
+const noSchedule = apiError("not_found", "No such scheduled payment");
+const notNextPayment = apiError("not_next_payment", "This payment is already handled or is not the next one");
 const unknownCategory = apiError("validation_error", "category: No such category");
 
 async function reportResponse(
@@ -243,7 +303,7 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   app.openapi(deleteCategory, async (c) => {
     const result = await removeCategory(c.env.DB, c.req.valid("param").id);
     if (result === "removed") return c.body(null, 204);
-    if (result === "used") return c.json(apiError("category_in_use", "Some records use this category"), 409);
+    if (result === "used") return c.json(apiError("category_in_use", "Records or scheduled payments use this category"), 409);
     return c.json(apiError("not_found", "No such category"), 404);
   });
 
@@ -263,6 +323,46 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   app.openapi(deleteBudget, async (c) => {
     const removed = await removeBudget(c.env.DB, c.req.valid("param").category);
     return removed ? c.body(null, 204) : c.json(apiError("not_found", "No such budget"), 404);
+  });
+
+  const withStatus = (c: AppContext, row: ScheduleRow) => ({ ...row, status: scheduleStatus(row.next, today(c)) });
+
+  app.openapi(schedules, async (c) =>
+    c.json({ items: (await listSchedules(c.env.DB)).map((row) => withStatus(c, row)) }, 200),
+  );
+
+  app.openapi(createSchedule, async (c) => {
+    const { currency = c.env.DEFAULT_CURRENCY || "VND", ...fields } = c.req.valid("json");
+    if (!(await isAvailable(c.env.DB, fields.category))) return c.json(unknownCategory, 422);
+    return c.json(withStatus(c, await addSchedule(c.env.DB, { ...fields, currency })), 201);
+  });
+
+  app.openapi(changeSchedule, async (c) => {
+    const changes = c.req.valid("json");
+    if (changes.category && !(await isAvailable(c.env.DB, changes.category))) return c.json(unknownCategory, 422);
+    const row = await updateSchedule(c.env.DB, c.req.valid("param").id, changes);
+    return row ? c.json(withStatus(c, row), 200) : c.json(noSchedule, 404);
+  });
+
+  app.openapi(deleteSchedule, async (c) => {
+    const removed = await removeSchedule(c.env.DB, c.req.valid("param").id);
+    return removed ? c.body(null, 204) : c.json(noSchedule, 404);
+  });
+
+  app.openapi(paySchedule, async (c) => {
+    const handled = await handlePayment(c.env.DB, c.req.valid("param").id, c.req.valid("json").due, today(c));
+    if (handled.status !== "ok") {
+      return handled.status === "missing" ? c.json(noSchedule, 404) : c.json(notNextPayment, 409);
+    }
+    return c.json({ expense: handled.expense!, schedule: withStatus(c, handled.schedule) }, 201);
+  });
+
+  app.openapi(skipSchedule, async (c) => {
+    const handled = await handlePayment(c.env.DB, c.req.valid("param").id, c.req.valid("json").due, null);
+    if (handled.status !== "ok") {
+      return handled.status === "missing" ? c.json(noSchedule, 404) : c.json(notNextPayment, 409);
+    }
+    return c.json(withStatus(c, handled.schedule), 200);
   });
 
   app.openapi(remove, async (c) => {

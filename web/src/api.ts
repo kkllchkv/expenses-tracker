@@ -1,5 +1,5 @@
 // Every request of the application.
-import type { Budget, BudgetState, Category, Currency, MoneySum } from "../../core/src/index.ts";
+import type { Budget, BudgetState, Category, Currency, MoneySum, ScheduleFields, ScheduleStatus } from "../../core/src/index.ts";
 import type { Expense, Rate } from "./logic.ts";
 
 const TOKEN_KEY = "expenses-token";
@@ -42,6 +42,7 @@ export interface ExpenseList {
   days: { day: string; sums: MoneySum[] }[];
 }
 
+export type Schedule = ScheduleFields & { id: number; status: ScheduleStatus };
 export type BudgetItem = Budget & BudgetState;
 export type OwnedCategory = Category & { custom: boolean };
 
@@ -93,6 +94,14 @@ export const api = {
   saveBudget: ({ category, ...limit }: Budget) =>
     request<Budget>(`/budgets/${category}`, { method: "PUT", body: JSON.stringify(limit) }),
   removeBudget: (category: string) => request<void>(`/budgets/${category}`, { method: "DELETE" }),
+  schedules: () => request<{ items: Schedule[] }>("/schedules"),
+  addSchedule: (fields: object) => request<Schedule>("/schedules", { method: "POST", body: JSON.stringify(fields) }),
+  changeSchedule: (id: number, changes: object) =>
+    request<Schedule>(`/schedules/${id}`, { method: "PATCH", body: JSON.stringify(changes) }),
+  removeSchedule: (id: number) => request<void>(`/schedules/${id}`, { method: "DELETE" }),
+  // "due" is the payment on the screen: the server refuses to handle it twice.
+  handleSchedule: (id: number, action: "pay" | "skip", due: string) =>
+    request(`/schedules/${id}/${action}`, { method: "POST", body: JSON.stringify({ due }) }),
   categories: () => request<{ items: OwnedCategory[] }>("/categories"),
   addCategory: (name: string) => request<OwnedCategory>("/categories", { method: "POST", body: JSON.stringify({ name }) }),
   removeCategory: (id: string) => request<void>(`/categories/${id}`, { method: "DELETE" }),

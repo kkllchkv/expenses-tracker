@@ -6,7 +6,7 @@ import { Confirm } from "./Dialog.tsx";
 import { EditIcon } from "./EditIcon.tsx";
 import { ExpenseDialog } from "./ExpenseDialog.tsx";
 import { HistoryFilters, useHistoryFilters } from "./HistoryFilters.tsx";
-import { formatAmount, groupByDay, type Expense } from "./logic.ts";
+import { formatAmount, groupByDay, shortDay, type Expense } from "./logic.ts";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
 
@@ -16,9 +16,6 @@ const dayTitle = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC", weekday: "short", day: "numeric", month: "long", year: "numeric",
   });
-
-const shortDay = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
 const formatSums = (sums: MoneySum[]) => sums.map((sum) => formatAmount(sum.total, sum.currency)).join(" + ");
 

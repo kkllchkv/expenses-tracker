@@ -13,7 +13,7 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 
 ## REQ-UI-002: Layout
 
-- A sidebar with "Home", "Transactions", "Budgets", "Categories" and "Sign out"; the current page is highlighted.
+- A sidebar with "Home", "Transactions", "Scheduled", "Budgets", "Categories" and "Sign out"; the current page is highlighted.
 - "Add expense" is on Home; Transactions has its own form. The `N` key opens the
   window on every page when no field has focus.
 - On narrow screens the sidebar becomes a bar at the bottom and "Sign out" moves to the top.
@@ -67,6 +67,8 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
   categories with sum and percent. Six are listed, a button shows the rest.
 - Spending by day: the last 7 days (today included) for "Today" and "Week", the whole month for "Month".
 - Budgets with the status `warning` or `exceeded` are listed as a notice that leads to Budgets.
+- Scheduled payments that are overdue, due today or in 1-3 days are listed as a notice that leads to
+  Scheduled.
 - A currency switch: "Original" shows each currency separately, or everything converted into one,
   with the rates used.
 - Without rates an error message is shown instead of converted numbers.
@@ -85,6 +87,14 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 - "Set budget" opens a window: what it is for (only what has no budget yet), monthly limit, currency.
 - "Edit" opens the same window for one budget. Deleting asks for confirmation.
 - Without budgets the page says "No budgets yet".
+
+## REQ-UI-010: Scheduled
+
+- One card per payment, the nearest first: name, category, amount, how often, the day of the next payment
+  and "Overdue", "Today", "Tomorrow" or "In N days".
+- "Paid" saves the expense and "Skip" does not; both show the following payment and a message.
+- "Add payment" and "Edit" open a window with the fields of REQ-SCHEDULE-001. Everything is required.
+- Deleting asks for confirmation. Without payments the page says "No scheduled payments".
 
 ## REQ-UI-007: Testability
 
