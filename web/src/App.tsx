@@ -11,6 +11,24 @@ import { Schedules } from "./Schedules.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Transactions } from "./Transactions.tsx";
 
+const icons: Record<string, string> = {
+  Home: "M3 10 12 3l9 7v10h-6v-7H9v7H3z",
+  Transactions: "M3 7h17l-4-4m5 14H4l4 4",
+  Scheduled: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-12 5h3",
+  Budgets: "M20 8V5H6a3 3 0 0 0-3 3v10a2 2 0 0 0 2 2h15V9H5M21 12h-6v5h6z",
+  Categories: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  Account: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+};
+
+function NavIcon({ title }: { title: string }) {
+  return (
+    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d={icons[title]} />
+    </svg>
+  );
+}
+
 const PAGES = [
   { path: "/", title: "Home" },
   { path: "/transactions", title: "Transactions" },
@@ -57,12 +75,12 @@ export function App() {
 
   return (
     <div className="min-h-screen pb-24 md:flex md:pb-0">
-      <nav className="fixed inset-x-2 bottom-2 z-10 flex gap-1 rounded-3xl bg-panel p-2 md:sticky md:top-2 md:m-2 md:h-[calc(100vh-1rem)] md:w-60 md:flex-col md:p-3">
-        <p className="mb-4 hidden px-3 pt-2 text-xl font-bold md:block">Expenses</p>
+      <nav className="fixed inset-x-2 bottom-2 z-10 flex gap-1 bg-panel p-2 md:sticky md:top-2 md:m-2 md:h-[calc(100vh-1rem)] md:w-60 md:flex-col md:p-3">
+        <p className="brand mb-4 hidden px-3 pt-2 text-xl font-bold md:block">Expenses</p>
         {PAGES.map((page) => (
-          <NavLink key={page.path} to={page.path} end className="nav">{page.title}</NavLink>
+          <NavLink key={page.path} to={page.path} end className="nav"><NavIcon title={page.title} />{page.title}</NavLink>
         ))}
-        <NavLink to={ACCOUNT.path} className="nav hidden text-muted md:mt-auto md:block">{ACCOUNT.title}</NavLink>
+        <NavLink to={ACCOUNT.path} className="nav hidden text-muted md:mt-auto md:flex"><NavIcon title={ACCOUNT.title} />{ACCOUNT.title}</NavLink>
       </nav>
 
       <main className="mx-auto w-full max-w-5xl p-4 md:p-6">

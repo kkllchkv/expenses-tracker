@@ -3,7 +3,7 @@
 Status: DRAFT, waiting for approval.
 
 English only. Data comes from the JSON API, business rules are REQ-ENTRY, REQ-REPORT and REQ-RECORD.
-Visual style is inspired by Spendee; name, logo and icons are our own.
+The visual style is our own: a dark theme with a light blue accent. Name, logo and icons are our own too.
 
 ## REQ-UI-001: Sign in
 
@@ -16,10 +16,13 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 
 ## REQ-UI-002: Layout
 
-- A sidebar with "Home", "Transactions", "Scheduled", "Budgets", "Categories" and "Account"; the current page is highlighted.
+- A sidebar with "Home", "Transactions", "Scheduled", "Budgets", "Categories" and "Account", each with an
+  icon; the current page is highlighted.
 - "Add expense" is on Home; Transactions has its own form. The `N` key opens the
   window on every page when no field has focus.
-- On narrow screens the sidebar becomes a bar at the bottom and "Account" moves to the top.
+- On narrow screens the sidebar becomes a bar at the bottom, icons above the names, and "Account" moves to
+  the top. From 320 px wide nothing scrolls sideways.
+- Text stays readable in every state of a control: chosen, hovered, disabled, with an error.
 
 ## REQ-UI-003: Add expense
 

@@ -7,7 +7,7 @@ Runs on Cloudflare Workers with D1.
 core/               pure logic: parsing, money, dates, reports, exchange rates
 db/                 SQL queries shared by the bot and the API
 api/                JSON API (Hono), described by /api/openapi.json
-web/                web application (React), inspired by Spendee
+web/                web application (React)
 bot/                Telegram bot: commands and message formatting
 migrations/         database schema
 docs/requirements/  expected behavior, referenced by tests as REQ-...
@@ -63,7 +63,8 @@ cd api && npx wrangler d1 migrations apply expenses --remote --env=""
 Migration `0003` turns categories into a fixed list and moves the old free text into the comment, so
 deploy both workers right after it.
 
-Then deploy the application (from the project root) and the bot:
+Then deploy the application (from the project root) and the bot. A change only in `web/` needs neither a
+backup nor the bot, just `npm run app:deploy`:
 
 ```bash
 npm run app:deploy

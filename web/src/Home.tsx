@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
 import { api, type Report } from "./api.ts";
@@ -83,7 +83,7 @@ function Summary({ period, group }: { period: ReportPeriod; group: Group }) {
   const hover = (id: string) => ({ onMouseEnter: () => setActive(id), onMouseLeave: () => setActive(null) });
 
   return (
-    <section className="card mb-4" data-testid={`summary-${group.currency}`}>
+    <section className="card summary mb-4" data-testid={`summary-${group.currency}`}>
       <h2 className="text-sm text-muted">{CAPTIONS[period]}</h2>
       <p className="text-4xl font-bold" data-testid="total">{money(group.total)}</p>
       {group.averagePerDay !== null && <p className="text-sm text-muted">{money(group.averagePerDay)} per day</p>}
@@ -129,18 +129,29 @@ function Summary({ period, group }: { period: ReportPeriod; group: Group }) {
 }
 
 function Days(props: { group: Group; records: Expense[]; rates: Rate[]; range: { from: string; to: string } }) {
+  const pixels = useId();
   const { group, range } = props;
   const days = sumByDay(props.records, range.from, range.to, group.currency, props.rates);
   const money = (value: unknown) => formatAmount(Number(value), group.currency);
 
   return (
-    <section className="card mb-4" data-testid={`chart-days-${group.currency}`}>
+    <section className="card display mb-4" data-testid={`chart-days-${group.currency}`}>
       <h2 className="mb-4 font-bold">By day, {group.currency}</h2>
       <ResponsiveContainer width="100%" height={200}>
         <BarChart data={days}>
-          <XAxis dataKey="day" tickFormatter={(day) => String(Number(String(day).slice(8)))} stroke="#8b8f97" />
-          <Tooltip formatter={money} cursor={{ fill: "#ffffff10" }} contentStyle={{ background: "#232529", border: 0 }} />
-          <Bar dataKey="total" name="Spent" fill="#2fbf71" radius={4} maxBarSize={48} isAnimationActive={false} />
+          <defs>
+            <pattern id={pixels} width="4" height="4" patternUnits="userSpaceOnUse">
+              <rect width="4" height="4" fill="#215266" />
+              <rect width="3" height="3" rx=".45" fill="currentColor" />
+            </pattern>
+          </defs>
+          <XAxis dataKey="day" tickFormatter={(day) => String(Number(String(day).slice(8)))}
+            tickLine={false} axisLine={{ stroke: "#2a454f" }} tickMargin={9} height={32}
+            tick={{ fill: "#9ab9c5", fontSize: 12, fontFamily: "ui-monospace, monospace" }} />
+          <Tooltip formatter={money} cursor={{ fill: "#75e7ff0b" }}
+            itemStyle={{ color: "#9fedff" }}
+            contentStyle={{ background: "#0d1821", border: "1px solid #354a56", borderRadius: 6 }} />
+          <Bar dataKey="total" name="Spent" fill={`url(#${pixels})`} maxBarSize={48} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </section>

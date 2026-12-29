@@ -1,14 +1,14 @@
 @import "tailwindcss";
 
 @theme {
-  --color-page: #101113;
-  --color-panel: #1a1b1e;
-  --color-field: #232529;
-  --color-line: #2a2c31;
-  --color-muted: #8b8f97;
-  --color-accent: #1fae64;
-  --color-danger: #e5534b;
-  --color-warning: #f5a524;
+  --color-page: #090d13;
+  --color-panel: #121923;
+  --color-field: #0c121a;
+  --color-line: #2b3643;
+  --color-muted: #a3afbf;
+  --color-accent: #99deef;
+  --color-danger: #ff8891;
+  --color-warning: #f8bf74;
 }
 
 :root {
@@ -20,19 +20,19 @@ body {
 }
 
 @layer components {
-  .card { @apply rounded-3xl bg-panel p-5; }
-  .button { @apply cursor-pointer rounded-full bg-accent px-5 py-2.5 font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50; }
-  .pill { @apply cursor-pointer rounded-full border border-line bg-panel px-4 py-2 text-sm; }
-  .segmented { @apply flex rounded-full border border-line bg-panel p-1; }
-  .segmented button { @apply cursor-pointer rounded-full px-4 py-1.5 text-sm font-semibold text-muted; }
-  .segmented button[aria-pressed="true"] { @apply bg-field text-white; }
+  .card { @apply rounded-xl bg-panel p-5; }
+  .button { @apply cursor-pointer rounded-md bg-accent px-5 py-2.5 font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50; }
+  .pill { @apply cursor-pointer rounded-md border border-line bg-panel px-4 py-2 text-sm; }
+  .segmented { @apply flex rounded-md border border-line bg-panel p-1; }
+  .segmented button { @apply cursor-pointer rounded-md px-4 py-1.5 text-sm font-semibold text-muted; }
+  .segmented button[aria-pressed="true"] { @apply bg-line text-white; }
   .input[aria-invalid="true"], .amount[data-invalid="true"] { @apply outline-1 outline-danger; }
-  .amount { @apply flex cursor-text items-center justify-center gap-2 overflow-hidden rounded-2xl bg-field px-4 py-4 text-4xl font-bold tabular-nums; }
+  .amount { @apply flex cursor-text items-center justify-center gap-2 overflow-hidden rounded-lg bg-field px-4 py-4 text-4xl font-bold tabular-nums; }
   .amount:focus-within { @apply outline-2 outline-white; }
-  .chip { @apply cursor-pointer rounded-full border border-line bg-field px-3.5 py-1.5 text-sm; }
+  .chip { @apply cursor-pointer rounded-md border border-line bg-field px-3.5 py-1.5 text-sm; }
   .chip:has(:checked) { @apply border-accent bg-accent font-semibold; }
   .chip:has(:focus-visible) { @apply outline-2 outline-offset-2 outline-white; }
-  .input { @apply w-full rounded-xl bg-field px-3 py-2.5; }
+  .input { @apply w-full rounded-md bg-field px-3 py-2.5; }
   /* Safari ignores rounding and padding of a native select, so it gets its own arrow. */
   .select {
     @apply appearance-none bg-no-repeat pr-9;
@@ -52,7 +52,111 @@ body {
   input[type="date"].input::-webkit-calendar-picker-indicator { @apply opacity-0; }
   .label { @apply mb-1 block text-sm text-muted; }
   .error { @apply block text-sm text-danger; }
-  .nav { @apply flex-auto cursor-pointer rounded-xl px-1 py-2.5 text-center text-xs font-semibold whitespace-nowrap md:flex-none md:px-3 md:text-left md:text-base; }
+  .nav { @apply items-center gap-3 flex-auto cursor-pointer rounded-md px-1 py-2.5 text-center text-xs font-semibold whitespace-nowrap md:flex-none md:px-3 md:text-left md:text-base; }
   .nav[aria-current="page"] { @apply bg-field; }
   .dialog { @apply m-auto w-[min(26rem,calc(100vw-2rem))] text-white backdrop:bg-black/70; }
+}
+
+/* Matte surfaces and cool, indirect light. */
+body {
+  color: #e8edf3;
+  font-variant-numeric: tabular-nums;
+  background-image: radial-gradient(ellipse at 72% 0%, #182537 0%, transparent 62%);
+  background-attachment: fixed;
+}
+main { min-width: 0; }
+h1, .brand { letter-spacing: -.04em; font-weight: 600; }
+nav.bg-panel, .card {
+  background-image: linear-gradient(145deg, #deeeff04, transparent 65%);
+  box-shadow: inset 0 0 0 1px #b5d6ff15, inset 0 1px #edfaff09, 0 6px 18px #0002;
+}
+nav.bg-panel { border-radius: 12px; background-color: #10161f; flex-shrink: 0; }
+.brand::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 12px;
+  width: 18px;
+  height: 18px;
+  background: repeating-linear-gradient(0deg, transparent 0 1px, #9ce8fa 1px 3px);
+  clip-path: polygon(0 50%,26% 50%,26% 100%,37% 100%,37% 0,63% 0,63% 100%,74% 100%,74% 33%,100% 33%,100% 100%,0 100%);
+}
+.nav { color: #acb9c9; font-weight: 500; }
+.nav:not(.hidden) { display: flex; }
+.nav[aria-current="page"] { background: #1b2d3a; color: #aeeafa; }
+/* Only for a real pointer: after a tap a phone keeps :hover. A chosen chip keeps its own colors. */
+@media (hover: hover) {
+  .nav:hover, .pill:hover, .chip:not(:has(:checked)):hover, .segmented button:hover { color: white; background-color: #263544; }
+}
+.button:not(.bg-danger), .chip:has(:checked) { color: #08212a; }
+.button.bg-danger { color: #330007; }
+.button:enabled:hover { filter: brightness(1.09); }
+.button:enabled:active { filter: brightness(.92); }
+.input, .amount, .segmented { background-color: #0a1017; box-shadow: inset 0 0 0 1px #d3ebff1c; }
+.segmented { border: none; padding: 4px; border-radius: 8px; }
+.segmented button[aria-pressed=true] { box-shadow: inset 0 1px #ffffff12; }
+.dialog::backdrop { background: #02060cba; backdrop-filter: blur(5px); }
+:focus-visible:not(.amount > input) { outline: 2px solid #b3edff; outline-offset: 2px; }
+
+/* A low-contrast reflection stays in the clear space beside the amount. */
+.summary { position: relative; isolation: isolate; }
+.summary::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  top: 1px;
+  right: 1px;
+  width: 56%;
+  height: 90px;
+  border-radius: 0 12px 0 0;
+  background: url("./light.svg") center / 100% 100% no-repeat;
+  mask-image: linear-gradient(to right, transparent, black 60%);
+}
+.summary h2, .display h2 {
+  font: 500 12px/18px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #a7becd;
+}
+.summary [data-testid="total"] {
+  margin-top: 5px;
+  font: 500 clamp(1.65rem, 4vw, 2.6rem)/1.15 ui-monospace, "SFMono-Regular", Menlo, monospace;
+  letter-spacing: -.06em;
+  color: #d9f8ff;
+  text-shadow: 0 0 18px #6fdfff26;
+  overflow-wrap: anywhere;
+}
+.summary [data-testid="category-strip"] {
+  height: 9px;
+  border-radius: 2px;
+  filter: saturate(.73);
+}
+.summary [data-testid="category-row"] { font-size: .925rem; }
+.summary [data-testid="category-row"] > :first-child { width: 8px; height: 8px; border-radius: 2px; filter: saturate(.73); }
+
+/* Keep the chart geometry and tooltip hit areas independent of the pixel texture. */
+.display {
+  color: #7cdbee;
+  background: radial-gradient(ellipse at 50% 100%, #102631, transparent 85%), #0a141d;
+  box-shadow: inset 0 0 0 1px #334450, inset 0 2px 14px #01070eb3, 0 1px #ffffff0e;
+}
+.display .recharts-responsive-container {
+  background: radial-gradient(circle at 1.5px 1.5px, #88eaff12 1.2px, transparent 1.5px) 0 0 / 4px 4px;
+  background-clip: content-box;
+}
+.display .recharts-bar-rectangle { filter: drop-shadow(0 0 5px #4adaff36); }
+.display .recharts-bar-rectangle:hover { filter: brightness(1.28) drop-shadow(0 0 7px #37d5ff55); }
+@media (prefers-reduced-motion: no-preference) {
+  .nav, .pill, .chip, .button, .segmented button, .recharts-bar-rectangle {
+    transition: background-color .16s, color .16s, filter .16s;
+  }
+  .summary::before { background-size: 112% 100%; transition: background-position 1.4s ease; }
+  .summary:hover::before { background-position: 95% center; }
+}
+@media (max-width: 47.999rem) {
+  nav .nav:not(.hidden) { flex-direction: column; gap: 4px; padding-inline: 1px; font-size: clamp(9px, 2.7vw, 12px); }
+  header { flex-wrap: wrap; gap: 8px; }
+  header .button { font-size: 14px; padding-inline: 11px; }
+  .summary::before { width: 38%; opacity: .55; }
 }
