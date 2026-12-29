@@ -1,5 +1,5 @@
 // Pure logic of the web application, without React.
-import { countDays, CURRENCY_CODES, isRealDay, mondayOf, parseExpense, scale, type Currency } from "../../core/src/index.ts";
+import { countDays, isRealDay, mondayOf, parseExpense, scale, type Currency } from "../../core/src/index.ts";
 
 export interface Expense {
   id: number;
@@ -70,12 +70,27 @@ export function groupByDay(records: Expense[]): [string, Expense[]][] {
   return [...days];
 }
 
-// Currencies are never added together. In the order of CURRENCY_CODES.
-export function totalsByCurrency(records: Expense[]): { currency: Currency; total: number }[] {
-  return CURRENCY_CODES.flatMap((currency) => {
-    const own = records.filter((record) => record.currency === currency);
-    return own.length ? [{ currency, total: own.reduce((sum, record) => sum + record.amount, 0) }] : [];
-  });
+export interface AmountRange {
+  currency?: Currency;
+  min?: number;
+  max?: number;
+}
+
+// The amount filter of the history. An empty field is no border, a wrong one switches the filter off.
+export function checkAmountRange(from: string, to: string, currency: Currency) {
+  const errors: { from?: string; to?: string } = {};
+  const range: AmountRange = {};
+  const min = from.trim() ? readAmount(from, currency) : undefined;
+  const max = to.trim() ? readAmount(to, currency) : undefined;
+  if (min === null) errors.from = "Enter an amount, for example 50k";
+  if (max === null) errors.to = "Enter an amount, for example 50k";
+  if (min && max && min > max) errors.to = 'Less than "From"';
+  if (!errors.from && !errors.to && (min || max)) {
+    range.currency = currency;
+    if (min) range.min = min;
+    if (max) range.max = max;
+  }
+  return { errors, range };
 }
 
 export type ReportPeriod = "day" | "week" | "month";

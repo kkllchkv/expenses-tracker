@@ -45,11 +45,19 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
   needs one to be saved.
 - A record without a category also has a list to choose one at once.
 - Period filter: this week, this month (default), previous month, all time.
-- Category filter: all (default), any category or "Uncategorized". With a category chosen the days are
-  unfolded, totals count only its records, and a line shows their number and sum. "Delete today's records"
-  is hidden, because it ignores the filter.
+- Category filter: all (default), any category or "Uncategorized".
+- "Search" looks in comments and category names while typing, inside the chosen period. "Amount" opens the fields "From", "To" and the currency; a wrong
+  amount shows an error and is not applied.
+- With any of these filters the days are unfolded, totals count only matching records, and a line shows
+  their number and sum. "Clear filters" resets them. "Delete today's records" is hidden, because it
+  ignores the filters.
+- Sorting: newest first (default), oldest, largest, smallest. By amount the records are one list with the
+  date in every row, not grouped by day.
+- 50 records per page with "Previous" and "Next". A changed filter returns to the first page. The total of
+  a day is complete even when the day continues on another page.
 - Deleting a record asks for confirmation. "Delete today's records" asks too and names the number.
-- A period without records shows "No transactions".
+- A period without records shows "No transactions", with filters "Nothing found" and,
+  unless the period is all time, a button "Search all time".
 
 ## REQ-UI-006: Home
 

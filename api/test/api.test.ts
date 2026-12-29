@@ -154,6 +154,85 @@ describe("REQ-API-004 records", () => {
     }
   });
 
+  describe("search", () => {
+    const find = async (query: string) => (await call("GET", `/api/expenses?${query}`)).body;
+    beforeEach(async () => {
+      await seed({ category: "transport", note: "Такси до ДОМА", amount: 120_000, day: "2026-12-20" });
+      await seed({ category: "transport", note: "Taxi 100% off_peak", amount: 100_000, day: "2026-12-21" });
+      await seed({ category: "gifts", note: "taxi", amount: 1_500, currency: "USD", day: "2026-12-21" });
+    });
+
+    for (const [q, expected] of [
+      ["такси", ["Такси до ДОМА"]],
+      ["ТАКСИ ДО дома", ["Такси до ДОМА"]],
+      ["TAXI", ["taxi", "Taxi 100% off_peak"]],
+      ["0% o", ["Taxi 100% off_peak"]],
+      ["%", ["Taxi 100% off_peak"]],
+      ["_", ["Taxi 100% off_peak"]],
+      ["'", []],
+    ] as [string, string[]][]) {
+      it(`finds "${q}" in comments`, async () => {
+        assert.deepEqual(await notes(`?q=${encodeURIComponent(q)}`), expected);
+      });
+    }
+
+    it("finds by the category name too, own and missing ones included", async () => {
+      await call("POST", "/api/categories", { body: { name: "Кот Барсик" } });
+      await seed({ category: "custom-1", note: "food", amount: 5, day: "2026-12-22" });
+      assert.deepEqual(await notes("?q=TRANSP"), ["Taxi 100% off_peak", "Такси до ДОМА"]);
+      assert.deepEqual(await notes(`?q=${encodeURIComponent("барсик")}`), ["food"]);
+      assert.deepEqual(await notes("?q=uncateg"), ["b", "c", "a"]);
+      assert.deepEqual(await notes("?q=transport&currency=VND&min=110000"), ["Такси до ДОМА"]);
+      assert.equal((await find("q=transport")).total, 2);
+    });
+
+    it("filters by amount inside one currency, borders included", async () => {
+      const amounts = async (query: string) => (await find(query)).items.map((item: any) => item.amount);
+      assert.deepEqual(await amounts("currency=VND&min=100000"), [100_000, 120_000]);
+      assert.deepEqual(await amounts("currency=VND&min=3&max=100000"), [100_000, 3]);
+      assert.deepEqual(await amounts("currency=USD"), [1_500]);
+      assert.deepEqual(await amounts("currency=VND&min=100001&q=taxi"), []);
+    });
+
+    it("sorts", async () => {
+      const ids = async (sort: string) => (await find(`sort=${sort}`)).items.map((item: any) => item.id);
+      await seed({ category: "gifts", amount: 100_000, day: "2026-12-01" }); // id 7, equal to id 5
+      assert.deepEqual(await ids("newest"), [2, 6, 5, 4, 3, 1, 7]);
+      assert.deepEqual(await ids("oldest"), [7, 1, 3, 4, 5, 6, 2]);
+      assert.deepEqual(await ids("largest"), [4, 5, 7, 3, 2, 1, 6]);
+      assert.deepEqual(await ids("smallest"), [1, 2, 3, 5, 7, 4, 6]);
+    });
+
+    it("gives pages with totals of everything found", async () => {
+      const first = await find("limit=4");
+      assert.deepEqual(first.items.map((item: any) => item.id), [2, 6, 5, 4]);
+      const sums = [{ currency: "VND", total: 220_006 }, { currency: "USD", total: 1_500 }];
+      assert.deepEqual([first.page, first.limit, first.total, first.sums], [1, 4, 6, sums]);
+      const second = await find("limit=4&page=2");
+      assert.deepEqual(second.items.map((item: any) => item.id), [3, 1]);
+      // December 20 is on both pages, its total is the same.
+      const cut = { day: "2026-12-20", sums: [{ currency: "VND", total: 120_003 }] };
+      assert.deepEqual(first.days.at(-1), cut);
+      assert.deepEqual(second.days, [cut, { day: "2026-12-19", sums: [{ currency: "VND", total: 1 }] }]);
+      const beyond = await find("limit=4&page=3");
+      assert.deepEqual([beyond.items, beyond.days, beyond.total, beyond.sums], [[], [], 6, sums]);
+    });
+
+    it("counts only what the filters let through", async () => {
+      const { total, sums, days } = await find("q=такси");
+      assert.deepEqual([total, sums], [1, [{ currency: "VND", total: 120_000 }]]);
+      assert.deepEqual(days, [{ day: "2026-12-20", sums }]);
+    });
+
+    for (const query of [
+      "min=5", "max=5", "currency=VND&min=5&max=4", "currency=VND&min=1.5", "currency=GBP", "sort=price", "page=0", "q=", "q=%20",
+    ]) {
+      it(`rejects ?${query}`, async () => {
+        assert.equal((await call("GET", `/api/expenses?${query}`)).status, 422);
+      });
+    }
+  });
+
   it("reads and deletes one record", async () => {
     assert.equal((await call("GET", "/api/expenses/1")).body.note, "a");
     assert.equal((await call("DELETE", "/api/expenses/1")).status, 204);

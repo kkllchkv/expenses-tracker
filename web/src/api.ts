@@ -1,5 +1,5 @@
 // Every request of the application.
-import type { Budget, BudgetState, Category, Currency } from "../../core/src/index.ts";
+import type { Budget, BudgetState, Category, Currency, MoneySum } from "../../core/src/index.ts";
 import type { Expense, Rate } from "./logic.ts";
 
 const TOKEN_KEY = "expenses-token";
@@ -16,6 +16,30 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+export type Sort = "newest" | "oldest" | "largest" | "smallest";
+
+export interface ListFilter {
+  from?: string;
+  to?: string;
+  category?: string;
+  q?: string;
+  currency?: Currency;
+  min?: number;
+  max?: number;
+  sort?: Sort;
+  limit?: number;
+  page?: number;
+}
+
+export interface ExpenseList {
+  items: Expense[];
+  page: number;
+  limit: number;
+  total: number;
+  sums: MoneySum[];
+  days: { day: string; sums: MoneySum[] }[];
 }
 
 export type BudgetItem = Budget & BudgetState;
@@ -60,8 +84,7 @@ const query = (params: Record<string, string | number | undefined>) => {
 
 export const api = {
   check: (bearer: string) => request("/expenses?limit=1", {}, bearer),
-  list: (filter: { from?: string; to?: string; category?: string; limit?: number }) =>
-    request<{ items: Expense[] }>(`/expenses${query(filter)}`),
+  list: (filter: ListFilter) => request<ExpenseList>(`/expenses${query({ ...filter })}`),
   create: (body: object) => request<Expense>("/expenses", { method: "POST", body: JSON.stringify(body) }),
   remove: (id: number) => request<void>(`/expenses/${id}`, { method: "DELETE" }),
   change: (id: number, changes: object) =>

@@ -1,5 +1,5 @@
 // Own categories. Their id in expenses and in the API is "custom-<number>".
-import { categorize, isBuiltInName, listCategories, type Category, type NewExpense } from "../../core/src/index.ts";
+import { categorize, categoryName, isBuiltInName, listCategories, type Category, type NewExpense } from "../../core/src/index.ts";
 import { categoryOfNote, type Database } from "./expenses.ts";
 
 const ID = "'custom-' || id";
@@ -27,6 +27,14 @@ export async function removeCategory(db: Database, id: string): Promise<"removed
     return "removed";
   }
   return (await customCategories(db)).some((own) => own.id === id) ? "used" : "missing";
+}
+
+// Ids of the categories whose name contains the text, "other" included.
+export async function categoriesNamed(db: Database, text: string): Promise<string[]> {
+  const own = await customCategories(db);
+  return [...listCategories(own).map((category) => category.id), "other"].filter((id) =>
+    categoryName(id, "en", own).toLowerCase().includes(text.toLowerCase()),
+  );
 }
 
 // Whether a person can choose this category.

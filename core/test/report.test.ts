@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getRates } from "../src/rates.ts";
-import { buildReport, countDays, currenciesToConvert, exchangeExample } from "../src/report.ts";
+import { buildReport, countDays, currenciesToConvert, exchangeExample, totalsByCurrency } from "../src/report.ts";
 
 const rows = [
   { currency: "VND" as const, category: "такси", total: 75_000, spent: 75_000 },
   { currency: "VND" as const, category: "кофе", total: 25_000, spent: 25_000 },
   { currency: "RUB" as const, category: "кофе", total: 30_000, spent: 0 },
 ];
+
+describe("totalsByCurrency", () => {
+  it("adds up each currency separately", () => {
+    const records = [{ currency: "USD", amount: 450 }, { currency: "VND", amount: 2 }, { currency: "VND", amount: 3 }] as const;
+    assert.deepEqual(totalsByCurrency([...records]), [{ currency: "VND", total: 5 }, { currency: "USD", total: 450 }]);
+  });
+});
 
 describe("buildReport", () => {
   it("counts totals, shares and averages per currency", () => {

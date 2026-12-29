@@ -1,4 +1,4 @@
-import type { Currency } from "./currencies.ts";
+import { CURRENCY_CODES, type Currency } from "./currencies.ts";
 import { scale } from "./money.ts";
 
 // Sums of one category in one currency. "spent" excludes days that have not happened yet.
@@ -74,4 +74,17 @@ export function exchangeExample(source: Currency, target: Currency, rate: number
   let unit = 1;
   while (unit * rate < 1 && unit < 1e9) unit *= 1000;
   return { from: unit * scale(source), to: Math.round(unit * rate * scale(target)) };
+}
+
+export interface MoneySum {
+  currency: Currency;
+  total: number;
+}
+
+// Currencies are never added together. In the order of CURRENCY_CODES.
+export function totalsByCurrency(records: { currency: Currency; amount: number }[]): MoneySum[] {
+  return CURRENCY_CODES.flatMap((currency) => {
+    const own = records.filter((record) => record.currency === currency);
+    return own.length ? [{ currency, total: own.reduce((sum, record) => sum + record.amount, 0) }] : [];
+  });
 }

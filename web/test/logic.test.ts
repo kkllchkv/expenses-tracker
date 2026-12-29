@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chartRange, checkExpense, convert, formatAmount, groupByDay, periodRange, totalsByCurrency, readAmount, sumByDay, typedAmount } from "../src/logic.ts";
+import { chartRange, checkAmountRange, checkExpense, convert, formatAmount, groupByDay, periodRange, readAmount, sumByDay, typedAmount } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -72,9 +72,23 @@ describe("grouping", () => {
 });
 
 describe("REQ-UI-005 day totals", () => {
-  it("adds up each currency separately, dong first", () => {
-    const records = [record(1, "2026-12-27", 450, "USD"), record(2, "2026-12-27", 2), record(3, "2026-12-27", 3)];
-    assert.deepEqual(totalsByCurrency(records), [{ currency: "VND", total: 5 }, { currency: "USD", total: 450 }]);
+});
+
+describe("REQ-UI-005 amount filter", () => {
+  it("is off while the fields are empty", () => {
+    assert.deepEqual(checkAmountRange("", " ", "VND"), { errors: {}, range: {} });
+  });
+
+  it("reads one or both borders", () => {
+    assert.deepEqual(checkAmountRange("100k", "", "VND"), { errors: {}, range: { currency: "VND", min: 100_000 } });
+    assert.deepEqual(checkAmountRange("1.50", "20", "USD"), { errors: {}, range: { currency: "USD", min: 150, max: 2_000 } });
+    assert.deepEqual(checkAmountRange("5", "5", "VND"), { errors: {}, range: { currency: "VND", min: 5, max: 5 } });
+  });
+
+  it("applies nothing when a border is wrong", () => {
+    assert.deepEqual(checkAmountRange("abc", "5", "VND"), { errors: { from: "Enter an amount, for example 50k" }, range: {} });
+    assert.deepEqual(checkAmountRange("5", "x", "VND"), { errors: { to: "Enter an amount, for example 50k" }, range: {} });
+    assert.deepEqual(checkAmountRange("6", "5", "VND"), { errors: { to: "Less than \"From\"" }, range: {} });
   });
 });
 

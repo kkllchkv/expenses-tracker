@@ -8,11 +8,12 @@ import {
   findExpense,
   insertExpense,
   listExpenses,
+  summarizeExpenses,
   updateExpense,
   type ExpenseRow,
 } from "../../db/src/expenses.ts";
 import { loadBudgets, removeBudget, saveBudget } from "../../db/src/budgets.ts";
-import { addCategory, classify, customCategories, isAvailable, removeCategory } from "../../db/src/categories.ts";
+import { addCategory, categoriesNamed, classify, customCategories, isAvailable, removeCategory } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
 import { apiError, ratesFor, today, type AppContext, type Env } from "./context.ts";
 import * as schemas from "./schemas.ts";
@@ -207,7 +208,13 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
     return c.json((await insertExpense(c.env.DB, expense, null))!, 201);
   });
 
-  app.openapi(list, async (c) => c.json({ items: await listExpenses(c.env.DB, c.req.valid("query")) }, 200));
+  app.openapi(list, async (c) => {
+    const query = c.req.valid("query");
+    const filter = { ...query, qCategories: query.q ? await categoriesNamed(c.env.DB, query.q) : [] };
+    const [items, summary] = await Promise.all([listExpenses(c.env.DB, filter), summarizeExpenses(c.env.DB, filter)]);
+    const days = [...new Set(items.map((item) => item.day))].map((day) => ({ day, sums: summary.days.get(day) ?? [] }));
+    return c.json({ items, page: query.page, limit: query.limit, total: summary.total, sums: summary.sums, days }, 200);
+  });
 
   // Registered before "/{id}", so "today" is not read as an id.
   app.openapi(clearToday, async (c) => c.json({ deleted: await deleteDay(c.env.DB, today(c)) }, 200));

@@ -39,8 +39,24 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 
 ## REQ-API-004: Records
 
-- `GET /api/expenses` lists newest first. Optional `from`, `to` (inclusive), `category` (an id, `other`
-  included) and `limit` (1-500, default 50).
+- `GET /api/expenses` finds records. All parameters are optional and work together:
+
+| Parameter | Meaning |
+|---|---|
+| `from`, `to` | Days, both included |
+| `category` | An id, `other` included |
+| `q` | Text inside the comment or the category name ("Uncategorized" included), 1-100 characters. Letter case is ignored for English and Russian |
+| `currency` | Records in this currency only |
+| `min`, `max` | Amount in minor units, both included. Need `currency`; `min` over `max` gives 422 |
+| `sort` | `newest` (default), `oldest`, `largest`, `smallest` |
+| `limit`, `page` | Page size (1-500, default 50) and number (from 1) |
+
+- Records of the same day are ordered by id: the last added first for `newest`, the first added first for
+  `oldest`. For `largest` and `smallest` records are grouped by currency (VND, RUB, USD, EUR, THB), because
+  amounts in different currencies cannot be compared; equal amounts go newest first.
+- The answer has `items`, `page`, `limit`, `total` (number of all matching records) and `sums` (their total
+  per currency). `days` has the `sums` of every day on the page, records of the day on other pages included.
+- A page after the last one has no `items`, the other numbers stay.
 - `GET /api/expenses/{id}` returns one record, `DELETE /api/expenses/{id}` removes it (204).
 - `PATCH /api/expenses/{id}` changes the given fields (REQ-RECORD-004) and returns the record. An empty
   body gives 422.

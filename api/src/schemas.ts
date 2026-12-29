@@ -31,7 +31,17 @@ export const expense = z
   .strictObject({ id: z.number().int(), day, amount, currency, category: z.string(), note: z.string() })
   .openapi("Expense");
 
-export const expenseList = z.strictObject({ items: z.array(expense) }).openapi("ExpenseList");
+const sums = z.array(z.strictObject({ currency, total: z.number().int() }));
+export const expenseList = z
+  .strictObject({
+    items: z.array(expense),
+    page: z.number().int(),
+    limit: z.number().int(),
+    total: z.number().int(),
+    sums,
+    days: z.array(z.strictObject({ day, sums })),
+  })
+  .openapi("ExpenseList");
 export const deleted = z.strictObject({ deleted: z.number().int() }).openapi("Deleted");
 
 export const expenseChange = fieldsExpense
@@ -92,8 +102,15 @@ export const listQuery = z.object({
   from: day.optional(),
   to: day.optional(),
   category: z.string().min(1).optional(),
+  q: z.string().trim().min(1).max(100).optional().openapi({ description: "Text inside the comment or the category name" }),
+  currency: currency.optional(),
+  min: z.coerce.number().int().positive().optional(),
+  max: z.coerce.number().int().positive().optional(),
+  sort: z.enum(["newest", "oldest", "largest", "smallest"]).default("newest"),
   limit: z.coerce.number().int().min(1).max(500).default(50),
-});
+  page: z.coerce.number().int().min(1).default(1),
+}).refine(({ min, max, currency }) => currency || (min ?? max) === undefined, { path: ["currency"], message: "Needed with min and max" })
+  .refine(({ min = 0, max = Infinity }) => min <= max, { path: ["min"], message: "Greater than max" });
 
 export const dayQuery = z.object({ date: day.optional(), currency: currency.optional() });
 export const weekQuery = z.object({ currency: currency.optional() });

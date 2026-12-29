@@ -1,5 +1,12 @@
 // SQL queries of the expenses table. Used by the bot and the API.
-import type { CategorySum, Currency, NewExpense } from "../../core/src/index.ts";
+import {
+  CURRENCY_CODES,
+  totalsByCurrency,
+  type CategorySum,
+  type Currency,
+  type MoneySum,
+  type NewExpense,
+} from "../../core/src/index.ts";
 
 // The part of D1 we use.
 export interface Database {
@@ -37,19 +44,94 @@ export async function categoryOfNote(db: Database, note: string): Promise<string
   return row?.category ?? null;
 }
 
-// Newest first.
-export async function listExpenses(
-  db: Database,
-  filter: { from?: string; to?: string; category?: string; limit: number },
-): Promise<ExpenseRow[]> {
-  const { from = "0000-00-00", to = "9999-99-99", category = null, limit } = filter;
+export type Sort = "newest" | "oldest" | "largest" | "smallest";
+
+// Everything is optional and works together. "min" and "max" make sense with a currency only.
+export interface ExpenseFilter {
+  from?: string;
+  to?: string;
+  category?: string;
+  q?: string;
+  // Categories whose name contains "q": their records are found as well.
+  qCategories?: string[];
+  currency?: Currency;
+  min?: number;
+  max?: number;
+}
+
+export interface ExpensePage {
+  sort?: Sort;
+  limit: number;
+  page?: number;
+}
+
+export interface ExpenseSummary {
+  total: number;
+  sums: MoneySum[];
+  days: Map<string, MoneySum[]>;
+}
+
+// LOWER() of SQLite knows Latin letters only, so the Russian ones are replaced one by one.
+const lowered = [..."АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"].reduce(
+  (sql, letter) => `REPLACE(${sql}, '${letter}', '${letter.toLowerCase()}')`,
+  "LOWER(note)",
+);
+
+const CURRENCY_ORDER = `CASE currency ${CURRENCY_CODES.map((code, i) => `WHEN '${code}' THEN ${i}`).join(" ")} END`;
+
+const ORDER: Record<Sort, string> = {
+  newest: "day DESC, id DESC",
+  oldest: "day, id",
+  largest: `${CURRENCY_ORDER}, amount DESC, day DESC, id DESC`,
+  smallest: `${CURRENCY_ORDER}, amount, day DESC, id DESC`,
+};
+
+function whereOf({ from, to, category, q, qCategories = [], currency, min, max }: ExpenseFilter): { where: string; values: unknown[] } {
+  const conditions: [string, unknown][] = [
+    ["day >= ?", from],
+    ["day <= ?", to],
+    ["category = ?", category],
+    ["currency = ?", currency],
+    ["amount >= ?", min],
+    ["amount <= ?", max],
+  ];
+  const used = conditions.filter(([, value]) => value !== undefined);
+  const sql = used.map(([condition]) => condition);
+  const values = used.map(([, value]) => value);
+  if (q !== undefined) {
+    // Not LIKE: % and _ have no special meaning here.
+    sql.push(`(INSTR(${lowered}, ?) > 0 OR category IN (SELECT value FROM json_each(?)))`);
+    values.push(q.toLowerCase(), JSON.stringify(qCategories));
+  }
+  return { where: sql.join(" AND ") || "TRUE", values };
+}
+
+export async function listExpenses(db: Database, options: ExpenseFilter & ExpensePage): Promise<ExpenseRow[]> {
+  const { sort = "newest", limit, page = 1 } = options;
+  const { where, values } = whereOf(options);
   const { results } = await db
-    .prepare(
-      `SELECT ${COLUMNS} FROM expenses WHERE day BETWEEN ? AND ? AND category = COALESCE(?, category) ORDER BY day DESC, id DESC LIMIT ?`,
-    )
-    .bind(from, to, category, limit)
+    .prepare(`SELECT ${COLUMNS} FROM expenses WHERE ${where} ORDER BY ${ORDER[sort]} LIMIT ? OFFSET ?`)
+    .bind(...values, limit, (page - 1) * limit)
     .all();
   return results;
+}
+
+// Totals of everything the filter finds, whatever page is shown.
+export async function summarizeExpenses(db: Database, filter: ExpenseFilter): Promise<ExpenseSummary> {
+  const { where, values } = whereOf(filter);
+  const { results } = await db
+    .prepare(
+      `SELECT day, currency, COUNT(*) AS n, SUM(amount) AS amount FROM expenses WHERE ${where} GROUP BY day, currency`,
+    )
+    .bind(...values)
+    .all();
+  const rows: { day: string; currency: Currency; n: number; amount: number }[] = results;
+  const days = new Set(rows.map((row) => row.day));
+  return {
+    total: rows.reduce((sum, row) => sum + row.n, 0),
+    sums: totalsByCurrency(rows),
+    days: new Map([...days].map((day) => [day, totalsByCurrency(rows.filter((row) => row.day === day))])),
+  };
 }
 
 export async function expensesOfDay(db: Database, day: string): Promise<ExpenseRow[]> {
