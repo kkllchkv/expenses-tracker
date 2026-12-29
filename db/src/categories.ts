@@ -22,7 +22,10 @@ export async function removeCategory(db: Database, id: string): Promise<"removed
     .prepare(`DELETE FROM categories WHERE ${ID} = ? AND NOT EXISTS (SELECT 1 FROM expenses WHERE category = ?)`)
     .bind(id, id)
     .run();
-  if (meta.changes > 0) return "removed";
+  if (meta.changes > 0) {
+    await db.prepare("DELETE FROM budgets WHERE category = ?").bind(id).run();
+    return "removed";
+  }
   return (await customCategories(db)).some((own) => own.id === id) ? "used" : "missing";
 }
 

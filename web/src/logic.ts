@@ -25,6 +25,12 @@ export function formatAmount(amount: number, currency: Currency): string {
   }).format(amount / scale(currency));
 }
 
+// Saved money as a person would type it, for a form that edits it.
+export function typedAmount(amount: number, currency: Currency): string {
+  const units = scale(currency);
+  return units === 1 ? String(amount) : (amount / units).toFixed(2);
+}
+
 // The amount field: digits only, the currency is chosen separately. Null when it cannot be read.
 export function readAmount(text: string, currency: Currency): number | null {
   const trimmed = text.trim();

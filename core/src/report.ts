@@ -27,11 +27,15 @@ export function currenciesToConvert(rows: CategorySum[], target: Currency): Curr
   return [...new Set(rows.map((row) => row.currency))].filter((currency) => currency !== target);
 }
 
+// Turns minor units of one currency into minor units of another. The rate has to be there.
+export function conversionFactor(source: Currency, target: Currency, rates: Rates): number {
+  return ((source === target ? 1 : rates[source]!) * scale(target)) / scale(source);
+}
+
 function convert(rows: CategorySum[], target: Currency, rates: Rates): CategorySum[] {
   const merged = new Map<string, CategorySum>();
   for (const row of rows) {
-    const rate = row.currency === target ? 1 : rates[row.currency]!;
-    const factor = (rate * scale(target)) / scale(row.currency);
+    const factor = conversionFactor(row.currency, target, rates);
     const sum = merged.get(row.category) ?? { currency: target, category: row.category, total: 0, spent: 0 };
     sum.total += row.total * factor;
     sum.spent += row.spent * factor;

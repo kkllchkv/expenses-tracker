@@ -44,3 +44,10 @@ The last 20 records, ordered by day.
 
 The migration keeps every record. The old free-text category moves to the comment (before the old
 note, if any) and the category becomes `other`.
+
+## REQ-RECORD-004: Editing
+
+- Category, amount, currency, comment and day of any record can be changed, one or several at a time.
+  Everything else keeps its value.
+- The rules for values are the same as for a new record.
+- A new currency needs a new amount in the same change: minor units differ between currencies.

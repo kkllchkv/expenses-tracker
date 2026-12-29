@@ -42,7 +42,8 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 - `GET /api/expenses` lists newest first. Optional `from`, `to` (inclusive), `category` (an id, `other`
   included) and `limit` (1-500, default 50).
 - `GET /api/expenses/{id}` returns one record, `DELETE /api/expenses/{id}` removes it (204).
-- `PATCH /api/expenses/{id}` with `{"category": "..."}` changes the category and returns the record.
+- `PATCH /api/expenses/{id}` changes the given fields (REQ-RECORD-004) and returns the record. An empty
+  body gives 422.
 - `DELETE /api/expenses/today` removes all records of today and returns their number.
 
 ## REQ-API-005: Reports
@@ -58,7 +59,7 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 Exists only where test mode is switched on. Elsewhere these addresses give 404 and the headers
 are ignored.
 
-- `POST /test/reset` removes all records and own categories (204).
+- `POST /test/reset` removes all records, own categories and budgets (204).
 - `POST /test/expenses` saves a record from exact fields, `day` and `currency` included (201).
   Here the category may be `other`.
 - Header `X-Test-Now: 2026-12-27T12:00:00+07:00` sets the current time of the request.
@@ -71,3 +72,12 @@ are ignored.
 - `GET /api/categories` lists `id`, `name` and `custom`, in the order of REQ-CATEGORY-001, without `other`.
 - `POST /api/categories` with `{"name": "..."}` adds one (201).
 - `DELETE /api/categories/{id}` removes an own one (204). A built in or unknown id gives 404.
+
+## REQ-API-008: Budgets
+
+- `GET /api/budgets` returns the current `month`, `items` with `category`, `amount`, `currency`, `spent`,
+  `remaining`, `percent`, `status`, and the `rates` used. `total` comes first, then the order of
+  REQ-CATEGORY-001.
+- `PUT /api/budgets/{category}` with `amount` and optional `currency` creates or replaces a budget (200).
+  An unknown category, `other` included, gives 404.
+- `DELETE /api/budgets/{category}` removes it (204), 404 if there is none.

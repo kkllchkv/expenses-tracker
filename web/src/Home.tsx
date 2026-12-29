@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
 import { api, type Report } from "./api.ts";
+import { BudgetNotice } from "./Budgets.tsx";
 import { chartRange, formatAmount, sumByDay, type Expense, type Rate, type ReportPeriod } from "./logic.ts";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
@@ -48,6 +49,7 @@ export function Home() {
       </div>
       {error && <p className="error mb-4" role="alert">{error.message}</p>}
 
+      <BudgetNotice />
       {data && groups.map((group) => (
         <Summary key={`${period}-${group.currency}`} period={period} group={group} />
       ))}

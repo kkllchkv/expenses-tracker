@@ -13,10 +13,10 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 
 ## REQ-UI-002: Layout
 
-- A sidebar with "Home", "Transactions", "Categories" and "Sign out"; the current page is highlighted.
+- A sidebar with "Home", "Transactions", "Budgets", "Categories" and "Sign out"; the current page is highlighted.
 - "Add expense" is on Home; Transactions has its own form. The `N` key opens the
   window on every page when no field has focus.
-- On narrow screens the sidebar becomes a bar at the bottom.
+- On narrow screens the sidebar becomes a bar at the bottom and "Sign out" moves to the top.
 
 ## REQ-UI-003: Add expense
 
@@ -41,7 +41,9 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 - Hidden until "Show history" is pressed; "Hide history" closes it.
 - One folded row per day, newest first, with the date and the total per currency. A click shows the
   records of the day with category, comment and amount.
-- A record without a category has a list to choose one.
+- "Edit" opens a window with the fields of the record, rules of REQ-UI-003. A record without a category
+  needs one to be saved.
+- A record without a category also has a list to choose one at once.
 - Period filter: this week, this month (default), previous month, all time.
 - Category filter: all (default), any category or "Uncategorized". With a category chosen the days are
   unfolded, totals count only its records, and a line shows their number and sum. "Delete today's records"
@@ -56,6 +58,7 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 - A strip with one segment per category, its length proportional to the sum, and under it the list of
   categories with sum and percent. Six are listed, a button shows the rest.
 - Spending by day: the last 7 days (today included) for "Today" and "Week", the whole month for "Month".
+- Budgets with the status `warning` or `exceeded` are listed as a notice that leads to Budgets.
 - A currency switch: "Original" shows each currency separately, or everything converted into one,
   with the rates used.
 - Without rates an error message is shown instead of converted numbers.
@@ -66,6 +69,14 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 - A field "New category" with "Add", the list of own categories and the list of built in ones.
 - A new category appears in every form at once.
 - An empty or used name shows an error. An own category in use is not removed, the reason is shown.
+
+## REQ-UI-009: Budgets
+
+- One card per budget: name, spent and limit, percent, a bar, and what is left or how much is over.
+  `warning` and `exceeded` are also named in words: "Near the limit", "Over budget".
+- "Set budget" opens a window: what it is for (only what has no budget yet), monthly limit, currency.
+- "Edit" opens the same window for one budget. Deleting asks for confirmation.
+- Without budgets the page says "No budgets yet".
 
 ## REQ-UI-007: Testability
 

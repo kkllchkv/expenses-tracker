@@ -161,15 +161,38 @@ describe("REQ-API-004 records", () => {
     assert.equal((await call("DELETE", "/api/expenses/1")).status, 404);
   });
 
-  it("changes the category", async () => {
-    const response = await call("PATCH", "/api/expenses/1", { body: { category: "drinks" } });
-    assert.equal(response.status, 200);
-    assert.equal(response.body.category, "drinks");
-    assert.equal(response.body.note, "a");
-    assert.equal((await call("PATCH", "/api/expenses/99", { body: { category: "drinks" } })).status, 404);
-    for (const category of ["other", "nope"]) {
-      assert.equal((await call("PATCH", "/api/expenses/1", { body: { category } })).status, 422);
-    }
+  const edit = (body: unknown, id = 1) => call("PATCH", `/api/expenses/${id}`, { body });
+
+  it("REQ-RECORD-004 changes only the given fields", async () => {
+    const before = (await call("GET", "/api/expenses/1")).body;
+    const changed = await edit({ category: "drinks" });
+    assert.equal(changed.status, 200);
+    assert.deepEqual(changed.body, { ...before, category: "drinks" });
+    const all = { category: "home", amount: 450, currency: "USD", note: "", day: "2026-12-01" };
+    assert.deepEqual((await edit(all)).body, { id: 1, ...all });
+    assert.deepEqual((await call("GET", "/api/expenses/1")).body, { id: 1, ...all });
+    assert.equal((await call("GET", "/api/expenses/2")).body.note, "b");
+  });
+
+  for (const [name, body] of [
+    ["an empty body", {}],
+    ["no category by hand", { category: "other" }],
+    ["an unknown category", { category: "nope" }],
+    ["a zero amount", { amount: 0 }],
+    ["a currency without an amount", { currency: "USD" }],
+    ["a wrong day", { day: "2026-02-30" }],
+    ["an unknown field", { id: 5 }],
+  ] as [string, object][]) {
+    it(`REQ-RECORD-004 rejects ${name}`, async () => {
+      const response = await edit(body);
+      assert.equal(response.status, 422);
+      assert.equal(response.body.error.code, "validation_error");
+      assert.deepEqual((await call("GET", "/api/expenses/1")).body.note, "a");
+    });
+  }
+
+  it("REQ-RECORD-004 answers 404 for a missing record", async () => {
+    assert.equal((await edit({ amount: 5 }, 99)).status, 404);
   });
 
   it("clears today only", async () => {
@@ -271,6 +294,79 @@ describe("REQ-API-007 categories", () => {
     await create("Cat");
     await call("POST", "/test/reset");
     assert.equal((await list()).length, 10);
+  });
+});
+
+describe("REQ-API-008 budgets", () => {
+  const save = (category: string, body: unknown) => call("PUT", `/api/budgets/${category}`, { body });
+  const list = async (headers = {}) => (await call("GET", "/api/budgets", { headers })).body;
+
+  it("counts the current month only", async () => {
+    await seed({ category: "drinks", amount: 800, day: "2026-12-01" });
+    await seed({ category: "drinks", amount: 100, day: "2026-12-31" });
+    await seed({ category: "drinks", amount: 5_000, day: "2026-11-30" });
+    await seed({ category: "other", amount: 50, day: "2026-12-05" });
+    assert.deepEqual((await save("drinks", { amount: 1000 })).body, { category: "drinks", amount: 1000, currency: "VND" });
+    await save("total", { amount: 900 });
+    assert.deepEqual(await list(), {
+      month: "2026-12",
+      items: [
+        { category: "total", amount: 900, currency: "VND", spent: 950, remaining: -50, percent: 105, status: "exceeded" },
+        { category: "drinks", amount: 1000, currency: "VND", spent: 900, remaining: 100, percent: 90, status: "warning" },
+      ],
+      rates: [],
+    });
+    const january = await list({ "X-Test-Now": "2027-01-01T00:00:00+07:00" });
+    assert.equal(january.month, "2027-01");
+    assert.deepEqual(january.items.map((item: any) => [item.spent, item.status]), [[0, "ok"], [0, "ok"]]);
+  });
+
+  it("converts other currencies with the rates it shows", async () => {
+    await seed({ category: "drinks", amount: 31_500 }); // 100 RUB
+    await seed({ category: "drinks", amount: 5_000, currency: "RUB" }); // 50 RUB
+    await save("drinks", { amount: 20_000, currency: "RUB" });
+    const { items, rates } = await list();
+    assert.equal(items[0].spent, 15_000);
+    assert.deepEqual(rates.map((rate: any) => [rate.from, rate.to]), [["VND", "RUB"]]);
+    const down = await call("GET", "/api/budgets", { headers: { "X-Test-Rates": "down" } });
+    assert.equal(down.status, 503);
+    assert.equal(down.body.error.code, "rates_unavailable");
+  });
+
+  it("does not need rates when everything is in one currency", async () => {
+    await seed({ category: "drinks", amount: 10 });
+    await seed({ category: "home", amount: 10, currency: "USD" });
+    await save("drinks", { amount: 100 });
+    assert.equal((await list({ "X-Test-Rates": "down" })).items[0].spent, 10);
+  });
+
+  it("replaces and removes a budget", async () => {
+    await save("drinks", { amount: 1000 });
+    await save("drinks", { amount: 500, currency: "USD" });
+    const { items } = await list();
+    assert.equal(items.length, 1);
+    assert.deepEqual([items[0].amount, items[0].currency], [500, "USD"]);
+    assert.equal((await call("DELETE", "/api/budgets/drinks")).status, 204);
+    assert.equal((await call("DELETE", "/api/budgets/drinks")).status, 404);
+    assert.deepEqual((await list()).items, []);
+  });
+
+  it("rejects wrong budgets", async () => {
+    for (const body of [{}, { amount: 0 }, { amount: 1.5 }, { amount: 1, currency: "GBP" }, { amount: 1, x: 1 }]) {
+      assert.equal((await save("drinks", body)).status, 422);
+    }
+    for (const category of ["other", "nope"]) assert.equal((await save(category, { amount: 1 })).status, 404);
+  });
+
+  it("goes away with its own category and with the test reset", async () => {
+    await call("POST", "/api/categories", { body: { name: "Cat" } });
+    await save("custom-1", { amount: 5 });
+    assert.equal((await list()).items.length, 1);
+    await call("DELETE", "/api/categories/custom-1");
+    assert.equal((await call("DELETE", "/api/budgets/custom-1")).status, 404);
+    await save("total", { amount: 5 });
+    await call("POST", "/test/reset");
+    assert.deepEqual((await list()).items, []);
   });
 });
 

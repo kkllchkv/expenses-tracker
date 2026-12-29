@@ -61,9 +61,15 @@ export async function findExpense(db: Database, id: number): Promise<ExpenseRow 
   return db.prepare(`SELECT ${COLUMNS} FROM expenses WHERE id = ?`).bind(id).first();
 }
 
-// Null when there is no such record.
-export async function setCategory(db: Database, id: number, category: string): Promise<ExpenseRow | null> {
-  return db.prepare(`UPDATE expenses SET category = ? WHERE id = ? RETURNING ${COLUMNS}`).bind(category, id).first();
+// Fields that are not given keep their values. Null when there is no such record.
+export async function updateExpense(db: Database, id: number, changes: Partial<NewExpense>): Promise<ExpenseRow | null> {
+  const { day = null, amount = null, currency = null, category = null, note = null } = changes;
+  return db
+    .prepare(
+      `UPDATE expenses SET day = COALESCE(?, day), amount = COALESCE(?, amount), currency = COALESCE(?, currency), category = COALESCE(?, category), note = COALESCE(?, note) WHERE id = ? RETURNING ${COLUMNS}`,
+    )
+    .bind(day, amount, currency, category, note, id)
+    .first();
 }
 
 export async function deleteExpense(db: Database, id: number): Promise<boolean> {

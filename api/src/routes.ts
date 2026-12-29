@@ -8,9 +8,10 @@ import {
   findExpense,
   insertExpense,
   listExpenses,
-  setCategory,
+  updateExpense,
   type ExpenseRow,
 } from "../../db/src/expenses.ts";
+import { loadBudgets, removeBudget, saveBudget } from "../../db/src/budgets.ts";
 import { addCategory, classify, customCategories, isAvailable, removeCategory } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
 import { apiError, ratesFor, today, type AppContext, type Env } from "./context.ts";
@@ -61,13 +62,13 @@ const read = createRoute({
   responses: { 200: json(schemas.expense, "The record"), ...notFound, ...failures },
 });
 
-const changeCategory = createRoute({
+const change = createRoute({
   method: "patch",
   path: "/api/expenses/{id}",
   security,
   request: {
     params: schemas.idParam,
-    body: { required: true, content: { "application/json": { schema: schemas.categoryChange } } },
+    body: { required: true, content: { "application/json": { schema: schemas.expenseChange } } },
   },
   responses: { 200: json(schemas.expense, "The changed record"), ...notFound, ...failures },
 });
@@ -108,6 +109,36 @@ const deleteCategory = createRoute({
   },
 });
 
+const budgets = createRoute({
+  method: "get",
+  path: "/api/budgets",
+  security,
+  responses: {
+    200: json(schemas.budgetList, "Budgets of the current month"),
+    503: json(schemas.error, "No exchange rates"),
+    ...failures,
+  },
+});
+
+const putBudget = createRoute({
+  method: "put",
+  path: "/api/budgets/{category}",
+  security,
+  request: {
+    params: schemas.budgetParam,
+    body: { required: true, content: { "application/json": { schema: schemas.budgetLimit } } },
+  },
+  responses: { 200: json(schemas.budget, "Saved"), ...notFound, ...failures },
+});
+
+const deleteBudget = createRoute({
+  method: "delete",
+  path: "/api/budgets/{category}",
+  security,
+  request: { params: schemas.budgetParam },
+  responses: { 204: { description: "Removed" }, ...notFound, ...failures },
+});
+
 const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
   createRoute({
     method: "get",
@@ -121,6 +152,7 @@ const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
     },
   });
 
+const noRates = apiError("rates_unavailable", "No exchange rate source answers");
 const unknownCategory = apiError("validation_error", "category: No such category");
 
 async function reportResponse(
@@ -130,7 +162,7 @@ async function reportResponse(
 ): Promise<any> {
   const loaded = await loadReport(c.env.DB, period, ratesFor(c));
   if (loaded.status === "rates_unavailable") {
-    return c.json(apiError("rates_unavailable", "No exchange rate source answers"), 503);
+    return c.json(noRates, 503);
   }
   const { from, to, target } = period;
   const ok = loaded.status === "ok" ? loaded : null;
@@ -185,10 +217,10 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
     return row ? c.json(row, 200) : c.json(apiError("not_found", "No such record"), 404);
   });
 
-  app.openapi(changeCategory, async (c) => {
-    const { category } = c.req.valid("json");
-    if (!(await isAvailable(c.env.DB, category))) return c.json(unknownCategory, 422);
-    const row = await setCategory(c.env.DB, c.req.valid("param").id, category);
+  app.openapi(change, async (c) => {
+    const changes = c.req.valid("json");
+    if (changes.category && !(await isAvailable(c.env.DB, changes.category))) return c.json(unknownCategory, 422);
+    const row = await updateExpense(c.env.DB, c.req.valid("param").id, changes);
     return row ? c.json(row, 200) : c.json(apiError("not_found", "No such record"), 404);
   });
 
@@ -206,6 +238,24 @@ export function registerRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
     if (result === "removed") return c.body(null, 204);
     if (result === "used") return c.json(apiError("category_in_use", "Some records use this category"), 409);
     return c.json(apiError("not_found", "No such category"), 404);
+  });
+
+  app.openapi(budgets, async (c) => {
+    const loaded = await loadBudgets(c.env.DB, today(c), ratesFor(c));
+    if (loaded.status === "rates_unavailable") return c.json(noRates, 503);
+    const { month, items, rates } = loaded;
+    return c.json({ month, items, rates }, 200);
+  });
+
+  app.openapi(putBudget, async (c) => {
+    const { amount, currency = c.env.DEFAULT_CURRENCY || "VND" } = c.req.valid("json");
+    const saved = await saveBudget(c.env.DB, { category: c.req.valid("param").category, amount, currency });
+    return saved ? c.json(saved, 200) : c.json(apiError("not_found", "No such category"), 404);
+  });
+
+  app.openapi(deleteBudget, async (c) => {
+    const removed = await removeBudget(c.env.DB, c.req.valid("param").category);
+    return removed ? c.body(null, 204) : c.json(apiError("not_found", "No such budget"), 404);
   });
 
   app.openapi(remove, async (c) => {

@@ -7,8 +7,8 @@ import { useCategories } from "./useCategories.ts";
 const empty = (): ExpenseForm => ({ amount: "", category: "", currency: "VND", day: today(), note: "" });
 
 // State and validation of an expense form.
-export function useExpenseForm(onValid: (expense: object) => void) {
-  const [form, setForm] = useState(empty);
+export function useExpenseForm(onValid: (expense: object) => void, initial?: ExpenseForm) {
+  const [form, setForm] = useState(initial ?? empty);
   const [errors, setErrors] = useState<FormErrors>({});
 
   return {

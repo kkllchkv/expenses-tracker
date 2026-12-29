@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router";
-import { AddExpense } from "./AddExpense.tsx";
 import { setUnauthorizedHandler, token } from "./api.ts";
+import { Budgets } from "./Budgets.tsx";
 import { Categories } from "./Categories.tsx";
+import { ExpenseDialog } from "./ExpenseDialog.tsx";
 import { Home } from "./Home.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Transactions } from "./Transactions.tsx";
@@ -11,6 +12,7 @@ import { Transactions } from "./Transactions.tsx";
 const PAGES = [
   { path: "/", title: "Home" },
   { path: "/transactions", title: "Transactions" },
+  { path: "/budgets", title: "Budgets" },
   { path: "/categories", title: "Categories" },
 ];
 
@@ -50,12 +52,14 @@ export function App() {
         {PAGES.map((page) => (
           <NavLink key={page.path} to={page.path} end className="nav">{page.title}</NavLink>
         ))}
-        <button className="nav text-muted md:mt-auto" onClick={signOut}>Sign out</button>
+        <button className="nav hidden text-muted md:mt-auto md:block" onClick={signOut}>Sign out</button>
       </nav>
 
       <main className="mx-auto w-full max-w-5xl p-4 md:p-6">
-        <header className="mb-5 flex items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold">{PAGES.find((page) => page.path === pathname)?.title}</h1>
+        <header className="mb-5 flex items-center gap-3">
+          <h1 className="mr-auto text-3xl font-bold">{PAGES.find((page) => page.path === pathname)?.title}</h1>
+          {/* The bar at the bottom of a narrow screen has no room for it. */}
+          <button className="order-last text-sm text-muted md:hidden" onClick={signOut}>Sign out</button>
           {pathname === "/" && (
             <button className="button" onClick={() => setAdding(true)} aria-keyshortcuts="n">+ Add expense</button>
           )}
@@ -63,12 +67,13 @@ export function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/transactions" element={<Transactions />} />
+          <Route path="/budgets" element={<Budgets />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
-      {adding && <AddExpense onClose={() => setAdding(false)} />}
+      {adding && <ExpenseDialog onClose={() => setAdding(false)} />}
     </div>
   );
 }

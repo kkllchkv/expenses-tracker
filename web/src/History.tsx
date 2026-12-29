@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "./api.ts";
 import { Confirm } from "./Dialog.tsx";
+import { EditIcon } from "./EditIcon.tsx";
+import { ExpenseDialog } from "./ExpenseDialog.tsx";
 import { formatAmount, groupByDay, periodRange, totalsByCurrency, type Expense, type Period } from "./logic.ts";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
@@ -29,6 +31,7 @@ export function History() {
   const [category, setCategory] = useState("");
   // Days are folded, or unfolded when a category is chosen. These ones are the other way round.
   const [flipped, setFlipped] = useState<string[]>([]);
+  const [editing, setEditing] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState<Expense | "today" | null>(null);
 
   const range = periodRange(period, today());
@@ -46,7 +49,7 @@ export function History() {
     onSettled: () => client.invalidateQueries(),
   });
   const assign = useMutation({
-    mutationFn: ({ id, category }: { id: number; category: string }) => api.setCategory(id, category),
+    mutationFn: ({ id, category }: { id: number; category: string }) => api.change(id, { category }),
     onSettled: () => client.invalidateQueries(),
   });
 
@@ -134,6 +137,13 @@ export function History() {
                     </span>
                     <button
                       className="pill"
+                      aria-label={`Edit ${nameOf(item.category)} ${formatAmount(item.amount, item.currency)}`}
+                      onClick={() => setEditing(item)}
+                    >
+                      <EditIcon />
+                    </button>
+                    <button
+                      className="pill -ml-2"
                       aria-label={`Delete ${nameOf(item.category)} ${formatAmount(item.amount, item.currency)}`}
                       onClick={() => setDeleting(item)}
                     >
@@ -147,6 +157,7 @@ export function History() {
         );
       })}
 
+      {editing && <ExpenseDialog expense={editing} onClose={() => setEditing(null)} />}
       {deleting && (
         <Confirm
           title={deleting === "today" ? "Delete today's records" : "Delete record"}

@@ -34,11 +34,35 @@ export const expense = z
 export const expenseList = z.strictObject({ items: z.array(expense) }).openapi("ExpenseList");
 export const deleted = z.strictObject({ deleted: z.number().int() }).openapi("Deleted");
 
-export const categoryChange = z.strictObject({ category: categoryId }).openapi("CategoryChange");
+export const expenseChange = fieldsExpense
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0, "Nothing to change")
+  .refine((changes) => !changes.currency || changes.amount, "A new currency needs a new amount")
+  .openapi("ExpenseChange");
+
 export const newCategory = z.strictObject({ name: z.string().trim().min(1).max(40) }).openapi("NewCategory");
 export const category = z.strictObject({ id: z.string(), name: z.string(), custom: z.boolean() }).openapi("Category");
 export const categoryList = z.strictObject({ items: z.array(category) }).openapi("CategoryList");
 export const categoryParam = z.object({ id: z.string() });
+
+export const budgetLimit = z.strictObject({ amount, currency: currency.optional() }).openapi("BudgetLimit");
+const savedBudget = z.strictObject({ category: z.string(), amount, currency });
+export const budget = savedBudget.openapi("Budget");
+export const budgetList = z
+  .strictObject({
+    month: z.string(),
+    items: z.array(
+      savedBudget.extend({
+        spent: z.number().int(),
+        remaining: z.number().int(),
+        percent: z.number().int(),
+        status: z.enum(["ok", "warning", "exceeded"]),
+      }),
+    ),
+    rates: z.array(z.strictObject({ from: currency, to: currency, rate: z.number() })),
+  })
+  .openapi("BudgetList");
+export const budgetParam = z.object({ category: z.string() });
 
 export const report = z
   .strictObject({

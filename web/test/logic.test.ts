@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chartRange, checkExpense, convert, formatAmount, groupByDay, periodRange, totalsByCurrency, readAmount, sumByDay } from "../src/logic.ts";
+import { chartRange, checkExpense, convert, formatAmount, groupByDay, periodRange, totalsByCurrency, readAmount, sumByDay, typedAmount } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -21,6 +21,14 @@ describe("money", () => {
   for (const [text, currency] of [["", "VND"], ["0", "VND"], ["1.5", "VND"], ["50.000đ", "VND"], ["5$", "VND"], ["5 tea", "VND"]] as const) {
     it(`rejects "${text}"`, () => assert.equal(readAmount(text, currency), null));
   }
+
+  it("turns saved money into text that reads back the same", () => {
+    assert.equal(typedAmount(50_000, "VND"), "50000");
+    assert.equal(typedAmount(450, "USD"), "4.50");
+    for (const [amount, currency] of [[1_500, "VND"], [5, "USD"], [123_456_789, "RUB"]] as const) {
+      assert.equal(readAmount(typedAmount(amount, currency), currency), amount);
+    }
+  });
 
   it("converts with a report rate", () => {
     const rates = [{ from: "VND", to: "RUB", rate: 1 / 315 }] as const;
