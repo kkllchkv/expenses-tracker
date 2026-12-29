@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { typedAmount } from "../../core/src/index.ts";
 import { api } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { CategoryField, CommentField, CurrencyField, Field, useExpenseForm } from "./ExpenseFields.tsx";
-import { typedAmount, type Expense, type ExpenseForm } from "./logic.ts";
+import { type Expense, type ExpenseForm } from "./logic.ts";
 
 // The form of a saved record. A record without a category starts with an empty choice.
 const formOf = ({ id: _, amount, category, ...rest }: Expense): ExpenseForm => ({

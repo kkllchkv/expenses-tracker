@@ -743,6 +743,82 @@ describe("REQ-ACCOUNT accounts", () => {
   });
 });
 
+describe("REQ-API-011 CSV", () => {
+  const load = (raw: string, query = "", token = "secret") => call("POST", `/api/expenses/import${query}`, { raw, token, headers: { "Content-Type": "text/csv" } });
+  const all = async (token = "secret") => (await call("GET", "/api/expenses?sort=oldest", { token })).body.items;
+  const file = async () => {
+    const response = await app.request("/api/expenses/export", { headers: { Authorization: "Bearer secret", "X-Test-Now": NOW } }, env);
+    // text() drops the byte order mark
+    return { response, text: new TextDecoder("utf-8", { ignoreBOM: true }).decode(await response.arrayBuffer()) };
+  };
+  const nothing = { added: 0, duplicates: 0, unknownCategories: [], errors: [] };
+
+  it("exports, and importing the same file again adds nothing", async () => {
+    await call("POST", "/api/categories", { body: { name: "Cat" } });
+    await seed({ category: "custom-1", amount: 450, currency: "USD", note: "vet, \"big\"", day: "2026-12-26" });
+    await seed({ category: "other", amount: 5, day: "2026-12-01" });
+    await seed({ category: "other", amount: 5, day: "2026-12-01" });
+    const { response, text } = await file();
+    assert.match(response.headers.get("Content-Type")!, /^text\/csv/);
+    assert.equal(response.headers.get("Content-Disposition"), 'attachment; filename="expenses-2026-12-27.csv"');
+    assert.equal(
+      text,
+      '\uFEFFdate,amount,currency,category,comment\r\n2026-12-01,5,VND,Uncategorized,\r\n2026-12-01,5,VND,Uncategorized,\r\n2026-12-26,4.50,USD,Cat,"vet, ""big"""\r\n',
+    );
+    assert.deepEqual((await load(text)).body, { ...nothing, duplicates: 3 });
+
+    const before = await all();
+    await call("DELETE", "/api/expenses/2");
+    assert.deepEqual((await load(text)).body, { ...nothing, added: 1, duplicates: 2 });
+    for (const { id } of await all()) await call("DELETE", `/api/expenses/${id}`);
+    assert.equal((await load(text)).body.added, 3);
+    const withoutIds = (items: any[]) => items.map(({ id: _, ...rest }) => rest);
+    assert.deepEqual(withoutIds(await all()), withoutIds(before));
+  });
+
+  it("checks without saving, then adds the good lines", async () => {
+    const text = "date,amount,category,comment\n2026-12-27,10,Taxi,a\n2026-12-27,20,напитки,b\n2026-12-27,30,,coffee\n2026-12-27,40,taxi,c\nbad,1,,\n2026-12-27,10,Taxi,a";
+    const expected = { added: 5, duplicates: 0, unknownCategories: ["Taxi"], errors: [{ line: 6, message: "Wrong date" }] };
+    const checked = await load(text, "?dryRun=true");
+    assert.deepEqual([checked.status, checked.body], [200, expected]);
+    assert.deepEqual(await all(), []);
+    assert.deepEqual((await load(text)).body, expected);
+    assert.deepEqual((await all()).map((item: any) => [item.category, item.note]), [
+      ["other", "a"], ["drinks", "b"], ["drinks", "coffee"], ["other", "c"], ["other", "a"],
+    ]);
+  });
+
+  it("recognizes a record whose category was changed", async () => {
+    const text = "date,amount,category,comment\n2026-12-27,10,Taxi,a";
+    await load(text);
+    await call("PATCH", "/api/expenses/1", { body: { category: "transport" } });
+    assert.deepEqual((await load(text)).body, { ...nothing, duplicates: 1, unknownCategories: ["Taxi"] });
+  });
+
+  it("rejects a wrong or too large file and saves nothing", async () => {
+    for (const text of ["", "hello", "date,sum\n2026-12-27,1"]) {
+      const response = await load(text);
+      assert.deepEqual([response.status, response.body.error.code], [422, "invalid_file"]);
+    }
+    const lines = (count: number) => "date,amount\n" + "2026-12-27,1\n".repeat(count);
+    for (const text of [lines(501), `date,amount,comment\n2026-12-27,1,${"x".repeat(1024 * 1024)}`]) {
+      const response = await load(text);
+      assert.deepEqual([response.status, response.body.error.code], [413, "file_too_large"]);
+    }
+    assert.deepEqual(await all(), []);
+    assert.equal((await load(lines(500))).body.added, 500);
+  });
+
+  it("REQ-ACCOUNT-003 works inside one account", async () => {
+    await seed({ category: "drinks", amount: 5, note: "mine" });
+    const { token } = (await call("POST", "/test/users", { body: { email: "a@example.com", password: "12345678" } })).body;
+    const { text } = await file();
+    assert.equal((await load(text, "", token)).body.added, 1);
+    assert.equal((await all(token)).length, 1);
+    assert.equal((await all()).length, 1);
+  });
+});
+
 describe("REQ-API-006 test environment", () => {
   it("resets the data", async () => {
     await add({ text: "coffee 1k" });

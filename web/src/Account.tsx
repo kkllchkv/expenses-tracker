@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api.ts";
+import { CsvSection } from "./Csv.tsx";
 
 export function Account({ onSignOut }: { onSignOut: () => void }) {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -12,6 +13,7 @@ export function Account({ onSignOut }: { onSignOut: () => void }) {
         </p>
         <button className="pill" onClick={onSignOut}>Sign out</button>
       </section>
+      <CsvSection />
     </div>
   );
 }

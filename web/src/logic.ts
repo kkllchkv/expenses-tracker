@@ -1,5 +1,5 @@
 // Pure logic of the web application, without React.
-import { countDays, daysUntil, isRealDay, mondayOf, parseExpense, scale, type Currency, type Every } from "../../core/src/index.ts";
+import { countDays, daysUntil, isRealDay, mondayOf, readAmount, scale, type Currency, type Every } from "../../core/src/index.ts";
 
 export interface Expense {
   id: number;
@@ -23,20 +23,6 @@ export function formatAmount(amount: number, currency: Currency): string {
     currencyDisplay: "narrowSymbol",
     ...(currency === "VND" ? {} : { minimumFractionDigits: 2 }),
   }).format(amount / scale(currency));
-}
-
-// Saved money as a person would type it, for a form that edits it.
-export function typedAmount(amount: number, currency: Currency): string {
-  const units = scale(currency);
-  return units === 1 ? String(amount) : (amount / units).toFixed(2);
-}
-
-// The amount field: digits only, the currency is chosen separately. Null when it cannot be read.
-export function readAmount(text: string, currency: Currency): number | null {
-  const trimmed = text.trim();
-  if (/^[$€₽₫฿]/.test(trimmed)) return null;
-  const parsed = parseExpense(trimmed, currency);
-  return parsed && parsed.currency === currency && parsed.note === "" ? parsed.amount : null;
 }
 
 // Minor units in, minor units of the target out. Null without a rate.

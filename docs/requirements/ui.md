@@ -102,6 +102,10 @@ Visual style is inspired by Spendee; name, logo and icons are our own.
 ## REQ-UI-011: Account
 
 - The email of the account and "Sign out".
+- "Export CSV" downloads all records.
+- "Import CSV" opens a file and first shows what will happen: how many records are new, how many are already
+  saved, unknown categories and lines with errors (10 at most, then their number). "Add N records" saves
+  them, "Cancel" does not. With nothing to add there is only "Close".
 
 ## REQ-UI-007: Testability
 

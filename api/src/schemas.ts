@@ -63,6 +63,16 @@ export const expenseChange = fieldsExpense
   .refine((changes) => !changes.currency || changes.amount, "A new currency needs a new amount")
   .openapi("ExpenseChange");
 
+export const imported = z
+  .strictObject({
+    added: z.number().int(),
+    duplicates: z.number().int(),
+    unknownCategories: z.array(z.string()),
+    errors: z.array(z.strictObject({ line: z.number().int(), message: z.string() })),
+  })
+  .openapi("Imported");
+export const importQuery = z.object({ dryRun: z.enum(["true", "false"]).default("false") });
+
 export const newCategory = z.strictObject({ name: z.string().trim().min(1).max(40) }).openapi("NewCategory");
 export const category = z.strictObject({ id: z.string(), name: z.string(), custom: z.boolean() }).openapi("Category");
 export const categoryList = z.strictObject({ items: z.array(category) }).openapi("CategoryList");

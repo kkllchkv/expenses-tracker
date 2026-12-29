@@ -42,6 +42,13 @@ export interface ExpenseList {
   days: { day: string; sums: MoneySum[] }[];
 }
 
+export interface Imported {
+  added: number;
+  duplicates: number;
+  unknownCategories: string[];
+  errors: { line: number; message: string }[];
+}
+
 export interface Session {
   token: string;
   email: string;
@@ -70,17 +77,22 @@ export const setUnauthorizedHandler = (handler: () => void) => {
 };
 
 async function request<T>(path: string, init: RequestInit = {}, bearer = token.get()): Promise<T> {
+  const response = await send(path, init, bearer);
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+// The answer as it is, after the errors are handled.
+async function send(path: string, init: RequestInit, bearer: string | null): Promise<Response> {
   const response = await fetch(`/api${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer ?? ""}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer ?? ""}`, ...init.headers },
   });
-  if (response.status === 204) return undefined as T;
-  const body = await response.json().catch(() => null);
   if (!response.ok) {
+    const body = await response.json().catch(() => null);
     if (response.status === 401 && bearer === token.get()) onUnauthorized();
     throw new ApiError(response.status, body?.error?.message ?? "The server does not answer");
   }
-  return body as T;
+  return response;
 }
 
 const query = (params: Record<string, string | number | undefined>) => {
@@ -111,6 +123,9 @@ export const api = {
   // "due" is the payment on the screen: the server refuses to handle it twice.
   handleSchedule: (id: number, action: "pay" | "skip", due: string) =>
     request(`/schedules/${id}/${action}`, { method: "POST", body: JSON.stringify({ due }) }),
+  exportCsv: async () => (await send("/expenses/export", {}, token.get())).blob(),
+  importCsv: (text: string, dryRun: boolean) =>
+    request<Imported>(`/expenses/import?dryRun=${dryRun}`, { method: "POST", body: text, headers: { "Content-Type": "text/csv" } }),
   categories: () => request<{ items: OwnedCategory[] }>("/categories"),
   addCategory: (name: string) => request<OwnedCategory>("/categories", { method: "POST", body: JSON.stringify({ name }) }),
   removeCategory: (id: string) => request<void>(`/categories/${id}`, { method: "DELETE" }),

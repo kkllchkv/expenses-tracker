@@ -64,6 +64,13 @@ export function categoryName(id: string, language: "en" | "ru" = "en", own: Cate
   return own.find((category) => category.id === id)?.name ?? id;
 }
 
+// By the English or Russian name in any letter case. Null when there is no such category.
+export function categoryIdOf(name: string, own: Category[] = []): string | null {
+  const wanted = name.trim().toLowerCase();
+  const named = [...DEFINITIONS.flatMap(({ id, label, ru }) => [{ id, name: label }, { id, name: ru }]), ...own];
+  return named.find((category) => category.name.toLowerCase() === wanted)?.id ?? null;
+}
+
 // Whether a built in category has this name, in any letter case.
 export function isBuiltInName(name: string): boolean {
   return DEFINITIONS.some((category) => [category.label, category.ru].some((used) => used.toLowerCase() === name.toLowerCase()));

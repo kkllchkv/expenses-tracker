@@ -44,6 +44,20 @@ export function parseExpense(text: string, defaultCurrency: Currency = "VND"): A
   return { amount, currency, note };
 }
 
+// Saved money as a person would type it, for a form that edits it.
+export function typedAmount(amount: number, currency: Currency): string {
+  const units = scale(currency);
+  return units === 1 ? String(amount) : (amount / units).toFixed(2);
+}
+
+// The amount field: digits only, the currency is chosen separately. Null when it cannot be read.
+export function readAmount(text: string, currency: Currency): number | null {
+  const trimmed = text.trim();
+  if (/^[$€₽₫฿]/.test(trimmed)) return null;
+  const parsed = parseExpense(trimmed, currency);
+  return parsed && parsed.currency === currency && parsed.note === "" ? parsed.amount : null;
+}
+
 // Takes a YYYY-MM-DD word out of the note. Null when such a day does not exist.
 export function takeDate(note: string): { day: string | null; note: string } | null {
   const words = note.split(/\s+/);

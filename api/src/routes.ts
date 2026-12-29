@@ -1,6 +1,6 @@
 // Public API: one route definition and one handler per operation.
 import { createRoute, type OpenAPIHono, type z } from "@hono/zod-openapi";
-import { listCategories, mondayOf, monthRange, parseEntry, scheduleStatus, type Currency, type NewExpense } from "../../core/src/index.ts";
+import { listCategories, mondayOf, monthRange, parseEntry, readImport, scheduleStatus, writeExport, type Currency, type NewExpense } from "../../core/src/index.ts";
 import {
   deleteDay,
   deleteExpense,
@@ -12,6 +12,7 @@ import {
   updateExpense,
   type ExpenseRow,
 } from "../../db/src/expenses.ts";
+import { exportRecords, importRecords } from "../../db/src/csv.ts";
 import { loadBudgets, removeBudget, saveBudget } from "../../db/src/budgets.ts";
 import { addCategory, categoriesNamed, classify, customCategories, isAvailable, removeCategory } from "../../db/src/categories.ts";
 import { loadReport } from "../../db/src/report.ts";
@@ -33,6 +34,10 @@ const failures = {
 };
 const notFound = { 404: json(schemas.error, "No such record") };
 const security = [{ bearer: [] }];
+
+const MAX_IMPORT_BYTES = 1024 * 1024;
+// More would not fit into the processor time of the free plan, about 10 ms per request.
+const MAX_IMPORT_ROWS = 500;
 
 const health = createRoute({
   method: "get",
@@ -88,6 +93,31 @@ const remove = createRoute({
   security,
   request: { params: schemas.idParam },
   responses: { 204: { description: "Removed" }, ...notFound, ...failures },
+});
+
+const exportCsv = createRoute({
+  method: "get",
+  path: "/api/expenses/export",
+  security,
+  responses: {
+    200: { description: "All records", content: { "text/csv": { schema: { type: "string" } } } },
+    401: failures[401],
+  },
+});
+
+const importCsv = createRoute({
+  method: "post",
+  path: "/api/expenses/import",
+  security,
+  request: {
+    query: schemas.importQuery,
+    body: { required: true, content: { "text/csv": { schema: { type: "string" } } } },
+  },
+  responses: {
+    200: json(schemas.imported, "What was added, or would be"),
+    413: json(schemas.error, "Too large"),
+    ...failures,
+  },
 });
 
 const categories = createRoute({
@@ -276,7 +306,25 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
     return c.json({ items, page: query.page, limit: query.limit, total: summary.total, sums: summary.sums, days }, 200);
   });
 
-  // Registered before "/{id}", so "today" is not read as an id.
+  // Registered before "/{id}", so "export" and "today" are not read as ids.
+  app.openapi(exportCsv, async (c) =>
+    c.body(writeExport(await exportRecords(c.env.DB, c.var.user)), 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="expenses-${today(c)}.csv"`,
+    }),
+  );
+
+  app.openapi(importCsv, async (c) => {
+    const tooLarge = apiError("file_too_large", `The file is larger than 1 MB or ${MAX_IMPORT_ROWS} records`);
+    const bytes = await c.req.arrayBuffer();
+    if (bytes.byteLength > MAX_IMPORT_BYTES) return c.json(tooLarge, 413);
+    const file = readImport(new TextDecoder().decode(bytes), c.env.DEFAULT_CURRENCY || "VND");
+    if (!file) return c.json(apiError("invalid_file", "The first line must name the columns date and amount"), 422);
+    if (file.rows.length + file.errors.length > MAX_IMPORT_ROWS) return c.json(tooLarge, 413);
+    const dryRun = c.req.valid("query").dryRun === "true";
+    return c.json(await importRecords(c.env.DB, c.var.user, file, dryRun), 200);
+  });
+
   app.openapi(clearToday, async (c) => c.json({ deleted: await deleteDay(c.env.DB, c.var.user, today(c)) }, 200));
 
   app.openapi(read, async (c) => {

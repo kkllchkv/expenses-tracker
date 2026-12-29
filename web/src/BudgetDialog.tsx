@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { CURRENCY_CODES, type Budget, type Currency } from "../../core/src/index.ts";
+import { CURRENCY_CODES, readAmount, typedAmount, type Budget, type Currency } from "../../core/src/index.ts";
 import { api } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
-import { readAmount, typedAmount } from "./logic.ts";
 
 interface Props {
   // The budget to edit. Without it a new one is made for one of the scopes.

@@ -30,6 +30,8 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 | 409 | `email_taken` | The email already has an account |
 | 409 | `owner_exists` | The owner already has an email |
 | 422 | `validation_error` | Wrong or unknown field, wrong type, date that does not exist |
+| 413 | `file_too_large` | More than 1 MB or 500 records to import |
+| 422 | `invalid_file` | No columns `date` and `amount` in the first line |
 | 422 | `invalid_format`, `invalid_date` | The text line cannot be read |
 | 429 | `too_many_attempts` | See REQ-ACCOUNT-002 |
 | 503 | `rates_unavailable` | No exchange rate source answers |
@@ -127,3 +129,10 @@ are ignored.
 - `POST /api/auth/login` with `email` and `password` answers 200 with `token` and `email`.
 - `POST /api/auth/logout` ends the current session (204). With the access token it changes nothing.
 - `GET /api/auth/me` returns the `email`, null for an owner without one.
+
+## REQ-API-011: CSV
+
+- `GET /api/expenses/export` returns the file of REQ-CSV-001 as `text/csv`.
+- `POST /api/expenses/import` takes the text of the file as the body and answers 200 with `added`,
+  `duplicates`, `unknownCategories` (names) and `errors` (`line`, `message`).
+- With `?dryRun=true` nothing is saved and `added` is the number of records that would be.

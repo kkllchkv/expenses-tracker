@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupByDay, periodRange, readAmount, sumByDay, typedAmount } from "../src/logic.ts";
+import { readAmount, typedAmount } from "../../core/src/index.ts";
+import { chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupByDay, periodRange, sumByDay } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",

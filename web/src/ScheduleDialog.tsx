@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { EVERY, type Every } from "../../core/src/index.ts";
+import { EVERY, typedAmount, type Every } from "../../core/src/index.ts";
 import { api, type Schedule } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { CategoryField, CurrencyField, Field, useExpenseForm } from "./ExpenseFields.tsx";
-import { EVERY_TEXT, typedAmount, type ExpenseForm } from "./logic.ts";
+import { EVERY_TEXT, type ExpenseForm } from "./logic.ts";
 
 // Amount, category, currency and day are the same fields as in an expense.
 const formOf = ({ amount, category, currency, next }: Schedule): ExpenseForm => ({
