@@ -23,12 +23,16 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 | 401 | `unauthorized` | No valid token |
 | 401 | `wrong_credentials` | Wrong email, password or access token |
 | 403 | `sign_up_closed` | Signing up is closed |
+| 403 | `sign_up_full` | There are 5 accounts with the limit already (REQ-ACCOUNT-006) |
+| 403 | `limit_reached` | No room for it in the account (REQ-ACCOUNT-006) |
+| 403 | `owner_only` | Only the owner can do it |
 | 404 | `not_found` | Unknown address or record |
 | 409 | `duplicate_category` | The category name is already in use |
 | 409 | `category_in_use` | Records or scheduled payments use the category to remove |
 | 409 | `not_next_payment` | The payment is already paid or skipped, or its turn has not come |
 | 409 | `email_taken` | The email already has an account |
 | 409 | `owner_exists` | The owner already has an email |
+| 422 | `wrong_access_token` | The access token is wrong or used |
 | 422 | `validation_error` | Wrong or unknown field, wrong type, date that does not exist |
 | 413 | `file_too_large` | More than 1 MB or 500 records to import |
 | 422 | `invalid_file` | No columns `date` and `amount` in the first line |
@@ -135,10 +139,15 @@ are ignored.
 ## REQ-API-010: Accounts
 
 - `POST /api/auth/register` with `email` and `password` answers 201 with `token` and `email`. With the
-  optional `ownerToken` it gives the email and the password to the owner (REQ-ACCOUNT-004).
+  optional `ownerToken` it gives the email and the password to the owner (REQ-ACCOUNT-004). With an access token
+  of REQ-ACCOUNT-006 in the same field it makes an account without the limit.
 - `POST /api/auth/login` with `email` and `password` answers 200 with `token` and `email`.
 - `POST /api/auth/logout` ends the current session (204). With the access token it changes nothing.
-- `GET /api/auth/me` returns the `email`, null for an owner without one.
+- `GET /api/auth/me` returns the `email`, null for an owner without one, `owner`, the `limit`, null without one, and how
+  much is `used`: `records`, `payments`, `categories`.
+- `POST /api/auth/access-tokens` makes an access token (201, `token`), for the owner only.
+- `POST /api/auth/access` with `token` takes the limit off the account (204). A wrong or used one gives 422
+  `wrong_access_token`, more than 10 attempts an hour 429. An account without the limit keeps the token unused.
 
 ## REQ-API-011: CSV
 

@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { dayOf, getRates, type Currency } from "../../core/src/index.ts";
+import { LIMIT } from "../../db/src/access.ts";
 import type { Database } from "../../db/src/expenses.ts";
 import type { FetchRates } from "../../db/src/report.ts";
 
@@ -23,6 +24,11 @@ export type AppContext = Context<AppEnv>;
 export const isTestMode = (env: Env): boolean => env.TEST_MODE === "true";
 
 export const apiError = (code: string, message: string) => ({ error: { code, message } });
+
+export const limitReached = apiError(
+  "limit_reached",
+  `No room: an account can have ${LIMIT} records, ${LIMIT} scheduled payments and ${LIMIT} own categories. Delete something or enter an access token in Account.`,
+);
 
 // Unix seconds.
 export function now(c: AppContext): number {

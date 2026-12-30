@@ -56,7 +56,7 @@ describe("REQ-CATEGORY-001 own categories", () => {
   it("rejects a used name in any letter case", async () => {
     const db = createDatabase();
     await addCategory(db, OWNER, "Кофейня");
-    for (const name of ["кофейня", "DRINKS", "напитки", "uncategorized"]) assert.equal(await addCategory(db, OWNER, name), null);
+    for (const name of ["кофейня", "DRINKS", "напитки", "uncategorized"]) assert.equal(await addCategory(db, OWNER, name), "used");
   });
 
   it("removes only an unused own category", async () => {

@@ -28,7 +28,7 @@ import {
   type Changed,
   type ScheduleRow,
 } from "../../db/src/schedules.ts";
-import { apiError, ratesFor, today, type AppContext, type AppEnv } from "./context.ts";
+import { apiError, limitReached, ratesFor, today, type AppContext, type AppEnv } from "./context.ts";
 import * as schemas from "./schemas.ts";
 
 const json = <T>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
@@ -36,6 +36,7 @@ const failures = {
   401: json(schemas.error, "No valid token"),
   422: json(schemas.error, "Invalid request"),
 };
+const noRoom = { 403: json(schemas.error, "The limit of the account is reached") };
 const notFound = { 404: json(schemas.error, "No such record") };
 const security = [{ bearer: [] }];
 
@@ -54,7 +55,7 @@ const create = createRoute({
   path: "/api/expenses",
   security,
   request: { body: { required: true, content: { "application/json": { schema: schemas.newExpense } } } },
-  responses: { 201: json(schemas.expense, "Saved"), 400: json(schemas.error, "Not JSON"), ...failures },
+  responses: { 201: json(schemas.expense, "Saved"), ...noRoom, 400: json(schemas.error, "Not JSON"), ...failures },
 });
 
 const createBatch = createRoute({
@@ -62,7 +63,7 @@ const createBatch = createRoute({
   path: "/api/expenses/batch",
   security,
   request: { body: { required: true, content: { "application/json": { schema: schemas.newExpenses } } } },
-  responses: { 201: json(schemas.savedExpenses, "All saved, in the given order"), 400: json(schemas.error, "Not JSON"), ...failures },
+  responses: { 201: json(schemas.savedExpenses, "All saved, in the given order"), ...noRoom, 400: json(schemas.error, "Not JSON"), ...failures },
 });
 
 const list = createRoute({
@@ -127,6 +128,7 @@ const importCsv = createRoute({
   },
   responses: {
     200: json(schemas.imported, "What was added, or would be"),
+    ...noRoom,
     413: json(schemas.error, "Too large"),
     ...failures,
   },
@@ -144,7 +146,7 @@ const createCategory = createRoute({
   path: "/api/categories",
   security,
   request: { body: { required: true, content: { "application/json": { schema: schemas.newCategory } } } },
-  responses: { 201: json(schemas.category, "Added"), 409: json(schemas.error, "The name is in use"), ...failures },
+  responses: { 201: json(schemas.category, "Added"), ...noRoom, 409: json(schemas.error, "The name is in use"), ...failures },
 });
 
 const deleteCategory = createRoute({
@@ -207,7 +209,7 @@ const createSchedule = createRoute({
   path: "/api/schedules",
   security,
   request: { body: jsonBody(schemas.newSchedule) },
-  responses: { 201: json(schemas.schedule, "Added"), ...failures },
+  responses: { 201: json(schemas.schedule, "Added"), ...noRoom, ...failures },
 });
 
 const changeSchedule = createRoute({
@@ -231,7 +233,7 @@ const paySchedule = createRoute({
   path: "/api/schedules/{id}/pay",
   security,
   request: { params: schemas.idParam, body: jsonBody(schemas.scheduleDue) },
-  responses: { 201: json(schemas.paidSchedule, "Saved as an expense"), ...notFound, ...notNext, ...failures },
+  responses: { 201: json(schemas.paidSchedule, "Saved as an expense"), ...noRoom, ...notFound, ...notNext, ...failures },
 });
 
 const skipSchedule = createRoute({
@@ -253,7 +255,7 @@ const moveSchedule = createRoute({
   path: "/api/schedules/{id}/move",
   security,
   request: { params: schemas.idParam, body: jsonBody(schemas.scheduleMove) },
-  responses: { 204: { description: "Moved to the month" }, ...notFound, ...notPlanned, ...failures },
+  responses: { 204: { description: "Moved to the month" }, ...noRoom, ...notFound, ...notPlanned, ...failures },
 });
 
 const reserveSchedule = createRoute({
@@ -335,7 +337,8 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
       if (!(await isAvailable(c.env.DB, c.var.user, body.category))) return c.json(unknownCategory, 422);
       expense = completed(c, body);
     }
-    return c.json(await insertExpense(c.env.DB, c.var.user, expense), 201);
+    const saved = await insertExpense(c.env.DB, c.var.user, expense);
+    return saved ? c.json(saved, 201) : c.json(limitReached, 403);
   });
 
   app.openapi(createBatch, async (c) => {
@@ -343,7 +346,8 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
     const known = new Set(listCategories(await customCategories(c.env.DB, c.var.user)).map(({ id }) => id));
     const wrong = items.findIndex((item) => !known.has(item.category));
     if (wrong !== -1) return c.json(apiError("validation_error", `items.${wrong}.category: No such category`), 422);
-    return c.json({ items: await insertExpenses(c.env.DB, c.var.user, items.map((item) => completed(c, item))) }, 201);
+    const saved = await insertExpenses(c.env.DB, c.var.user, items.map((item) => completed(c, item)));
+    return saved ? c.json({ items: saved }, 201) : c.json(limitReached, 403);
   });
 
   app.openapi(list, async (c) => {
@@ -370,7 +374,8 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
     if (!file) return c.json(apiError("invalid_file", "The first line must name the columns date and amount"), 422);
     if (file.rows.length + file.errors.length > MAX_IMPORT_ROWS) return c.json(tooLarge, 413);
     const dryRun = c.req.valid("query").dryRun === "true";
-    return c.json(await importRecords(c.env.DB, c.var.user, file, dryRun), 200);
+    const imported = await importRecords(c.env.DB, c.var.user, file, dryRun);
+    return imported ? c.json(imported, 200) : c.json(limitReached, 403);
   });
 
   app.openapi(clearToday, async (c) => c.json({ deleted: await deleteDay(c.env.DB, c.var.user, today(c)) }, 200));
@@ -391,9 +396,9 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
 
   app.openapi(createCategory, async (c) => {
     const added = await addCategory(c.env.DB, c.var.user, c.req.valid("json").name);
-    return added
-      ? c.json({ ...added, custom: true }, 201)
-      : c.json(apiError("duplicate_category", "This category already exists"), 409);
+    if (added === "full") return c.json(limitReached, 403);
+    if (added === "used") return c.json(apiError("duplicate_category", "This category already exists"), 409);
+    return c.json({ ...added, custom: true }, 201);
   });
 
   app.openapi(deleteCategory, async (c) => {
@@ -440,7 +445,8 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
   app.openapi(createSchedule, async (c) => {
     const { currency = c.env.DEFAULT_CURRENCY || "VND", ...fields } = c.req.valid("json");
     if (!(await isAvailable(c.env.DB, c.var.user, fields.category))) return c.json(unknownCategory, 422);
-    return c.json(withStatus(c, await addSchedule(c.env.DB, c.var.user, { ...fields, currency })), 201);
+    const added = await addSchedule(c.env.DB, c.var.user, { ...fields, currency });
+    return added ? c.json(withStatus(c, added), 201) : c.json(limitReached, 403);
   });
 
   app.openapi(changeSchedule, async (c) => {
@@ -457,6 +463,7 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
 
   app.openapi(paySchedule, async (c) => {
     const handled = await handlePayment(c.env.DB, c.var.user, c.req.valid("param").id, c.req.valid("json").due, today(c));
+    if (handled.status === "full") return c.json(limitReached, 403);
     if (handled.status !== "ok") {
       return handled.status === "missing" ? c.json(noSchedule, 404) : c.json(notNextPayment, 409);
     }
@@ -474,6 +481,7 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
   const changedResponse = (c: AppContext, result: Changed): any => {
     if (result === "ok") return c.body(null, 204);
     if (result === "missing") return c.json(noSchedule, 404);
+    if (result === "full") return c.json(limitReached, 403);
     if (result === "not_planned") return c.json(notPlannedPayment, 409);
     return c.json(apiError("validation_error", "month: The payment cannot be moved there this way"), 422);
   };

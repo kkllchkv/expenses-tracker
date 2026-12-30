@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { AccessTokens, LimitSection } from "./Access.tsx";
 import { api } from "./api.ts";
 import { CsvSection } from "./Csv.tsx";
 
@@ -13,6 +14,8 @@ export function Account({ onSignOut }: { onSignOut: () => void }) {
         </p>
         <button className="pill" onClick={onSignOut}>Sign out</button>
       </section>
+      {me.data && me.data.limit !== null && <LimitSection limit={me.data.limit} used={me.data.used} />}
+      {me.data?.owner && <AccessTokens />}
       <CsvSection />
     </div>
   );

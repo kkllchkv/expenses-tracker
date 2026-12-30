@@ -7,6 +7,7 @@ import {
   type MoneySum,
   type NewExpense,
 } from "../../core/src/index.ts";
+import { roomIn, roomValues } from "./access.ts";
 
 // The part of D1 we use.
 export interface Database {
@@ -26,23 +27,24 @@ export interface ExpenseRow {
 
 export const EXPENSE_COLUMNS = "id, day, amount, currency, category, note";
 
-export async function insertExpense(db: Database, user: number, expense: NewExpense): Promise<ExpenseRow> {
+// Null when the account has no room.
+export async function insertExpense(db: Database, user: number, expense: NewExpense): Promise<ExpenseRow | null> {
   const { day, amount, currency, category, note } = expense;
   return db
     .prepare(
-      `INSERT INTO expenses (user_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${EXPENSE_COLUMNS}`,
+      `INSERT INTO expenses (user_id, day, amount, currency, category, note) SELECT ?, ?, ?, ?, ?, ? WHERE ${roomIn("expenses")} RETURNING ${EXPENSE_COLUMNS}`,
     )
-    .bind(user, day, amount, currency, category, note)
+    .bind(user, day, amount, currency, category, note, ...roomValues(user, 1))
     .first();
 }
 
-// One statement, so either all the records are saved or none. Takes the user and a JSON list of NewExpense.
-export const INSERT_LIST =
-  "INSERT INTO expenses (user_id, day, amount, currency, category, note) SELECT ?, value ->> 'day', value ->> 'amount', value ->> 'currency', value ->> 'category', value ->> 'note' FROM json_each(?) ORDER BY key";
+// One statement, so either all the records are saved or none. Nothing is saved without room for all of them.
+const INSERT_LIST = `INSERT INTO expenses (user_id, day, amount, currency, category, note) SELECT ?, value ->> 'day', value ->> 'amount', value ->> 'currency', value ->> 'category', value ->> 'note' FROM json_each(?) WHERE ${roomIn("expenses")} ORDER BY key RETURNING ${EXPENSE_COLUMNS}`;
 
-// Returns the records in the given order.
-export async function insertExpenses(db: Database, user: number, expenses: NewExpense[]): Promise<ExpenseRow[]> {
-  const { results } = await db.prepare(`${INSERT_LIST} RETURNING ${EXPENSE_COLUMNS}`).bind(user, JSON.stringify(expenses)).all();
+// Returns the records in the given order, null when the account has no room.
+export async function insertExpenses(db: Database, user: number, expenses: NewExpense[]): Promise<ExpenseRow[] | null> {
+  const { results } = await db.prepare(INSERT_LIST).bind(user, JSON.stringify(expenses), ...roomValues(user, expenses.length)).all();
+  if (results.length < expenses.length) return null;
   // SQLite does not promise the order of RETURNING.
   return results.sort((a: ExpenseRow, b: ExpenseRow) => a.id - b.id);
 }

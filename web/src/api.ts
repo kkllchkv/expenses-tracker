@@ -49,6 +49,14 @@ export interface Imported {
   errors: { line: number; message: string }[];
 }
 
+export interface Me {
+  email: string | null;
+  owner: boolean;
+  // Of records, of scheduled payments and of own categories. Null without a limit.
+  limit: number | null;
+  used: { records: number; payments: number; categories: number };
+}
+
 export interface Session {
   token: string;
   email: string;
@@ -126,7 +134,9 @@ export const api = {
   login: (body: object) => request<Session>("/auth/login", { method: "POST", body: JSON.stringify(body) }, ""),
   register: (body: object) => request<Session>("/auth/register", { method: "POST", body: JSON.stringify(body) }, ""),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
-  me: () => request<{ email: string | null }>("/auth/me"),
+  me: () => request<Me>("/auth/me"),
+  useAccessToken: (accessToken: string) => request<void>("/auth/access", { method: "POST", body: JSON.stringify({ token: accessToken }) }),
+  makeAccessToken: () => request<{ token: string }>("/auth/access-tokens", { method: "POST" }),
   list: (filter: ListFilter) => request<ExpenseList>(`/expenses${query({ ...filter })}`),
   create: (body: object) => request<Expense>("/expenses", { method: "POST", body: JSON.stringify(body) }),
   createMany: (items: object[]) => request<{ items: Expense[] }>("/expenses/batch", { method: "POST", body: JSON.stringify({ items }) }),

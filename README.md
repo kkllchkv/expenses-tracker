@@ -81,7 +81,9 @@ cd api && npx wrangler secret put PASSWORD_PEPPER --env=""
 ```
 
 Then open the application, choose "Create account", "I have an access token", and enter `API_TOKEN`: this
-account gets everything saved before accounts. `SIGN_UP = "closed"` in
+account gets everything saved before accounts and becomes the owner. Never give `API_TOKEN` to anybody.
+There can be 5 other accounts, with 10 records each. In "Account" the owner makes one-time tokens that take the limit off
+or let one more person in. `SIGN_UP = "closed"` in
 `api/wrangler.toml` stops new accounts.
 
 Exchange rates: [Frankfurter](https://frankfurter.dev), with

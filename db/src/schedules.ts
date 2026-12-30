@@ -9,6 +9,7 @@ import {
   type ScheduleFields,
   type Series,
 } from "../../core/src/index.ts";
+import { hasRoom, roomIn, roomValues } from "./access.ts";
 import { EXPENSE_COLUMNS, type Database, type ExpenseRow } from "./expenses.ts";
 
 export interface ScheduleRow extends ScheduleFields {
@@ -18,7 +19,7 @@ export interface ScheduleRow extends ScheduleFields {
 export type Handled =
   // No schedule after a single payment.
   | { status: "ok"; schedule: ScheduleRow | null; expense: ExpenseRow | null }
-  | { status: "missing" | "not_next" };
+  | { status: "missing" | "not_next" | "full" };
 
 const COLUMNS = "id, name, category, amount, currency, every, next";
 
@@ -84,13 +85,14 @@ export async function plannedPayments(
     .sort((a: PlannedPayment, b: PlannedPayment) => a.due.localeCompare(b.due));
 }
 
-export async function addSchedule(db: Database, user: number, fields: ScheduleFields): Promise<ScheduleRow> {
+// Null when the account has no room.
+export async function addSchedule(db: Database, user: number, fields: ScheduleFields): Promise<ScheduleRow | null> {
   const { name, category, amount, currency, every, next } = fields;
   return db
     .prepare(
-      `INSERT INTO schedules (user_id, name, category, amount, currency, every, start, next) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
+      `INSERT INTO schedules (user_id, name, category, amount, currency, every, start, next) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${roomIn("schedules")} RETURNING ${COLUMNS}`,
     )
-    .bind(user, name, category, amount, currency, every, next, next)
+    .bind(user, name, category, amount, currency, every, next, next, ...roomValues(user, 1))
     .first();
 }
 
@@ -129,6 +131,8 @@ export async function handlePayment(db: Database, user: number, id: number, due:
   const saved = await find(db, user, id);
   if (!saved) return { status: "missing" };
   if (saved.next !== due) return { status: "not_next" };
+  // Checked apart from the saving: a payment must not move on without its record.
+  if (paidOn && !(await hasRoom(db, user, "expenses", 1))) return { status: "full" };
 
   const following = followingDay(saved, due);
   const move = following
@@ -147,7 +151,7 @@ export async function handlePayment(db: Database, user: number, id: number, due:
   return { status: "ok", schedule: following ? schedule : null, expense: paidOn ? answers[0]!.results[0] : null };
 }
 
-export type Changed = "ok" | "missing" | "not_planned" | "impossible";
+export type Changed = "ok" | "missing" | "not_planned" | "impossible" | "full";
 
 // The saved schedule when the day is one of its payments that are not paid yet.
 async function findPlanned(db: Database, user: number, id: number, due: string): Promise<SavedSchedule | "missing" | "not_planned"> {
@@ -195,6 +199,7 @@ export async function movePayment(
     const { meta } = await updateDays(db, user, saved, { ...saved, start: day, next: day, off: isOff ? [day] : [] }).run();
     return meta.changes ? "ok" : "not_planned";
   }
+  if (!(await hasRoom(db, user, "schedules", 1))) return "full";
   // Both run in one transaction. The copy comes first and checks the same values, so it is made once.
   const [copied] = await db.batch([
     db

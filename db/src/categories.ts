@@ -1,5 +1,6 @@
 // Own categories. Their id in expenses and in the API is "custom-<number>".
 import { categorize, categoryName, isBuiltInName, listCategories, type Category, type NewExpense } from "../../core/src/index.ts";
+import { hasRoom, roomIn, roomValues } from "./access.ts";
 import { categoryOfNote, type Database } from "./expenses.ts";
 
 const ID = "'custom-' || id";
@@ -10,11 +11,17 @@ export async function customCategories(db: Database, user: number): Promise<Cate
   return results;
 }
 
-// Null when the name is in use. SQLite ignores letter case for Latin only, so names are compared here.
-export async function addCategory(db: Database, user: number, name: string): Promise<Category | null> {
+// "used" is about the name. SQLite ignores letter case for Latin only, so names are compared here.
+export async function addCategory(db: Database, user: number, name: string): Promise<Category | "used" | "full"> {
   const own = await customCategories(db, user);
-  if (isBuiltInName(name) || own.some((used) => used.name.toLowerCase() === name.toLowerCase())) return null;
-  return db.prepare(`INSERT INTO categories (user_id, name) VALUES (?, ?) ON CONFLICT(user_id, name) DO NOTHING RETURNING ${ID} AS id, name`).bind(user, name).first();
+  if (isBuiltInName(name) || own.some((used) => used.name.toLowerCase() === name.toLowerCase())) return "used";
+  const added = await db
+    .prepare(
+      `INSERT INTO categories (user_id, name) SELECT ?, ? WHERE ${roomIn("categories")} ON CONFLICT(user_id, name) DO NOTHING RETURNING ${ID} AS id, name`,
+    )
+    .bind(user, name, ...roomValues(user, 1))
+    .first();
+  return added ?? ((await hasRoom(db, user, "categories", 1)) ? "used" : "full");
 }
 
 export async function removeCategory(db: Database, user: number, id: string): Promise<"removed" | "used" | "missing"> {

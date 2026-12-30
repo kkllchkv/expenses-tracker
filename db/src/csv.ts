@@ -9,7 +9,8 @@ import {
   type NewExpense,
 } from "../../core/src/index.ts";
 import { customCategories } from "./categories.ts";
-import { INSERT_LIST, type Database, type ExpenseRow } from "./expenses.ts";
+import { hasRoom } from "./access.ts";
+import { insertExpenses, type Database, type ExpenseRow } from "./expenses.ts";
 
 export interface Imported {
   added: number;
@@ -31,7 +32,8 @@ export async function exportRecords(db: Database, user: number): Promise<CsvReco
 const keyOf = (row: { day: string; amount: number; currency: Currency; note: string }) =>
   JSON.stringify([row.day, row.amount, row.currency, row.note]);
 
-export async function importRecords(db: Database, user: number, file: ImportFile, dryRun: boolean): Promise<Imported> {
+// Null when the account has no room for all new records.
+export async function importRecords(db: Database, user: number, file: ImportFile, dryRun: boolean): Promise<Imported | null> {
   const { rows, errors } = file;
   const own = await customCategories(db, user);
   const { results } = await db
@@ -51,9 +53,9 @@ export async function importRecords(db: Database, user: number, file: ImportFile
     else fresh.push({ ...row, category: known ?? "other" });
   }
 
-  // One statement, so either all the lines are saved or none.
-  if (!dryRun && fresh.length) {
-    await db.prepare(INSERT_LIST).bind(user, JSON.stringify(fresh)).run();
+  if (fresh.length) {
+    const fits = dryRun ? await hasRoom(db, user, "expenses", fresh.length) : await insertExpenses(db, user, fresh);
+    if (!fits) return null;
   }
   return { added: fresh.length, duplicates: rows.length - fresh.length, unknownCategories: [...unknown.values()], errors };
 }

@@ -22,11 +22,20 @@ export const signUp = z
   .strictObject({
     email,
     password,
-    ownerToken: z.string().max(200).optional().openapi({ description: "Access token of the server" }),
+    ownerToken: z.string().max(200).optional().openapi({ description: "Access token of the server, or one that takes the limit off" }),
   })
   .openapi("SignUp");
 export const session = z.strictObject({ token: z.string(), email: z.string() }).openapi("Session");
-export const me = z.strictObject({ email: z.string().nullable() }).openapi("Me");
+const count = z.number().int();
+export const me = z
+  .strictObject({
+    email: z.string().nullable(),
+    owner: z.boolean(),
+    limit: count.nullable().openapi({ description: "Of each kind below, null without a limit" }),
+    used: z.strictObject({ records: count, payments: count, categories: count }),
+  })
+  .openapi("Me");
+export const accessToken = z.strictObject({ token: z.string().trim().min(1).max(200) }).openapi("AccessToken");
 
 export const textExpense = z.strictObject({ text: z.string().min(1).max(500).openapi({ example: "coffee 50k" }) });
 

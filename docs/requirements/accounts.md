@@ -35,3 +35,19 @@ Status: DRAFT, waiting for approval.
 
 - Passwords are stored as salted hashes mixed with a secret that is not in the database.
 - Session tokens are stored as hashes.
+- Access tokens (REQ-ACCOUNT-006) are stored as hashes, so a token is shown only once.
+
+## REQ-ACCOUNT-006: Limit and access tokens
+
+- An account can have at most 10 records, 10 scheduled payments and 10 own categories at a time. Everything else
+  works without limits. Deleting makes room again.
+- Adding more is refused as a whole: neither a list nor a CSV file is saved in part. What an account had before the
+  limit stays and can be changed and deleted.
+- "Paid" saves a record, so it needs room for one. Moving one payment out of a
+  repeating schedule makes a new scheduled payment, which needs room too.
+- The owner has no limit. Another account loses its limit with an access token.
+- Only the owner can make access tokens. A token works once, for one account, and does not expire. It gives no access
+  to the data of the owner: it is not the access token of the server.
+- It can be entered while signing up, even when signing up is closed or full, or later.
+- There can be at most 5 accounts with the limit. The owner and accounts with a token do not count, so giving a token
+  to one of the 5 makes room for another. When there is no room, signing up needs a token.

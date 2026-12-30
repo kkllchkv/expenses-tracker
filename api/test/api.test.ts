@@ -815,7 +815,7 @@ describe("REQ-ACCOUNT accounts", () => {
     const created = await register({ ...ann, email: " Ann@Example.com " });
     assert.equal(created.status, 201);
     assert.equal(created.body.email, "ann@example.com");
-    assert.deepEqual((await me(created.body.token)).body, { email: "ann@example.com" });
+    assert.equal((await me(created.body.token)).body.email, "ann@example.com");
     const again = await login({ ...ann, email: "ANN@example.com" });
     assert.equal(again.status, 200);
     assert.notEqual(again.body.token, created.body.token);
@@ -868,10 +868,11 @@ describe("REQ-ACCOUNT accounts", () => {
   });
 
   it("REQ-ACCOUNT-002 allows 10 new accounts an hour from one address", async () => {
-    for (let i = 0; i < 10; i++) assert.equal((await register({ ...ann, email: `a${i}@example.com` })).status, 201);
+    // Refused requests count too: only 5 accounts fit.
+    for (let i = 0; i < 10; i++) assert.equal((await register({ ...ann, email: `a${i}@example.com` })).status, i < 5 ? 201 : 403);
     assert.equal((await register()).status, 429);
     assert.equal((await call("POST", "/test/users", { body: ann })).status, 201);
-    assert.equal((await register({ ...ann, email: "z@example.com" }, at("13:00:01"))).status, 201);
+    assert.equal((await register({ ...ann, email: "z@example.com" }, at("13:00:01"))).status, 403);
   });
 
   it("REQ-ACCOUNT-002 ends a session by sign out or after 30 days", async () => {
@@ -947,7 +948,7 @@ describe("REQ-ACCOUNT accounts", () => {
     const owner = await register({ ...ann, ownerToken: "secret" });
     assert.equal(owner.status, 201);
     assert.equal((await call("GET", "/api/expenses", { token: owner.body.token })).body.total, 1);
-    assert.deepEqual((await me("secret")).body, { email: ann.email });
+    assert.equal((await me("secret")).body.email, ann.email);
     const again = await register({ email: "eve@example.com", password: "12345678", ownerToken: "secret" });
     assert.deepEqual([again.status, again.body.error.code], [409, "owner_exists"]);
   });
@@ -972,8 +973,166 @@ describe("REQ-ACCOUNT accounts", () => {
     const { token } = (await register({ ...ann, ownerToken: "secret" })).body;
     await call("POST", "/test/reset");
     assert.equal((await me(token)).status, 401);
-    assert.deepEqual((await me("secret")).body, { email: null });
+    assert.equal((await me("secret")).body.email, null);
     assert.equal((await add({ category: "drinks", amount: 1 })).status, 201);
+  });
+});
+
+describe("REQ-ACCOUNT-006 limit and access tokens", () => {
+  const expense = { category: "home", amount: 5 };
+  const rent = { name: "Rent", category: "home", amount: 5, every: "month", next: "2027-01-15" };
+  const times = (n: number, body: object = expense) => Array.from({ length: n }, () => body);
+  let ann = "";
+  beforeEach(async () => {
+    ann = (await call("POST", "/test/users", { body: { email: "ann@example.com", password: "correct horse" } })).body.token;
+  });
+  const as = (token: string) => (method: string, path: string, body?: unknown) => call(method, path, { token, body });
+  const batch = (n: number, token = ann) => as(token)("POST", "/api/expenses/batch", { items: times(n) });
+  const total = async (token = ann) => (await as(token)("GET", "/api/expenses")).body.total;
+  const newToken = async (): Promise<string> => (await call("POST", "/api/auth/access-tokens")).body.token;
+  const refused = ({ status, body }: any) => assert.deepEqual([status, body.error.code], [403, "limit_reached"]);
+
+  it("saves 10 records and refuses the next one until something is deleted", async () => {
+    assert.equal((await batch(9)).status, 201);
+    refused(await batch(2));
+    assert.equal((await as(ann)("POST", "/api/expenses", expense)).status, 201);
+    refused(await as(ann)("POST", "/api/expenses", expense));
+    refused(await as(ann)("POST", "/api/expenses", { text: "coffee 50k" }));
+    assert.equal(await total(), 10);
+    assert.equal((await as(ann)("PATCH", "/api/expenses/1", { amount: 7 })).status, 200);
+    assert.equal((await as(ann)("DELETE", "/api/expenses/1")).status, 204);
+    assert.equal((await as(ann)("POST", "/api/expenses", expense)).status, 201);
+  });
+
+  it("takes a list of exactly 10 and keeps parallel requests inside the limit", async () => {
+    refused(await batch(11));
+    assert.equal(await total(), 0);
+    const answers = await Promise.all(times(14).map((body) => as(ann)("POST", "/api/expenses", body)));
+    assert.equal(answers.filter(({ status }) => status === 201).length, 10);
+    await as(ann)("DELETE", "/api/expenses/today");
+    assert.equal((await batch(10)).status, 201);
+  });
+
+  it("refuses a CSV file as a whole, the preview says it already", async () => {
+    await batch(8);
+    const file = (n: number) => ["date,amount", ...Array.from({ length: n }, (_, i) => `2026-12-0${i + 1},5`)].join("\n");
+    const send = (raw: string, dryRun: boolean) => call("POST", `/api/expenses/import?dryRun=${dryRun}`, { token: ann, raw });
+    refused(await send(file(3), true));
+    refused(await send(file(3), false));
+    assert.equal(await total(), 8);
+    assert.equal((await send(file(2), false)).body.added, 2);
+    assert.equal((await send(file(2), false)).body.duplicates, 2);
+  });
+
+  it("limits scheduled payments and own categories too", async () => {
+    for (let i = 0; i < 10; i++) {
+      assert.equal((await as(ann)("POST", "/api/schedules", rent)).status, 201);
+      assert.equal((await as(ann)("POST", "/api/categories", { name: `Cat ${i}` })).status, 201);
+    }
+    refused(await as(ann)("POST", "/api/schedules", rent));
+    refused(await as(ann)("POST", "/api/categories", { name: "Cat 10" }));
+    assert.equal((await as(ann)("POST", "/api/categories", { name: "Cat 1" })).body.error.code, "duplicate_category");
+    const move = (following: boolean) => as(ann)("POST", "/api/schedules/1/move", { due: "2027-01-15", month: "2027-03", following });
+    refused(await move(false));
+    const january = (await as(ann)("GET", "/api/budgets?month=2027-01")).body.payments;
+    assert.equal(january.length, 10);
+    assert.equal((await move(true)).status, 204);
+  });
+
+  it("does not pay a scheduled payment without room for its record", async () => {
+    await as(ann)("POST", "/api/schedules", { ...rent, every: "once" });
+    await batch(10);
+    const act = (action: string) => as(ann)("POST", `/api/schedules/1/${action}`, { due: "2027-01-15" });
+    refused(await act("pay"));
+    assert.equal((await as(ann)("GET", "/api/schedules")).body.items.length, 1);
+    await as(ann)("DELETE", "/api/expenses/1");
+    assert.equal((await act("pay")).status, 201);
+    assert.equal(await total(), 10);
+  });
+
+  it("does not limit the owner or count the data of others", async () => {
+    assert.equal((await batch(11, "secret")).status, 201);
+    assert.equal((await batch(10)).status, 201);
+    const { body } = await call("GET", "/api/auth/me");
+    assert.deepEqual(body, { email: null, owner: true, limit: null, used: { records: 11, payments: 0, categories: 0 } });
+    assert.deepEqual((await as(ann)("GET", "/api/auth/me")).body, {
+      email: "ann@example.com", owner: false, limit: 10, used: { records: 10, payments: 0, categories: 0 },
+    });
+  });
+
+  it("a token takes the limit off one account, once", async () => {
+    const token = await newToken();
+    assert.equal((await as(ann)("POST", "/api/auth/access", { token })).status, 204);
+    assert.equal((await as(ann)("GET", "/api/auth/me")).body.limit, null);
+    assert.equal((await batch(11)).status, 201);
+    const bob = (await call("POST", "/test/users", { body: { email: "bob@example.com", password: "correct horse" } })).body.token;
+    const again = await as(bob)("POST", "/api/auth/access", { token });
+    assert.deepEqual([again.status, again.body.error.code], [422, "wrong_access_token"]);
+    refused(await batch(11, bob));
+    const spare = await newToken();
+    assert.equal((await as(ann)("POST", "/api/auth/access", { token: spare })).status, 204);
+    assert.equal((await as(bob)("POST", "/api/auth/access", { token: spare })).status, 204);
+  });
+
+  it("only the owner makes tokens, and they open nothing by themselves", async () => {
+    for (const [token, status] of [[ann, 403], [null, 401]] as const) {
+      assert.equal((await call("POST", "/api/auth/access-tokens", { token })).status, status);
+    }
+    assert.equal((await as(await newToken())("GET", "/api/expenses")).status, 401);
+    const stored = await env.DB.prepare("SELECT * FROM access_tokens").first();
+    assert.equal(JSON.stringify(stored).includes(await newToken()), false);
+    assert.equal(stored.token_hash.length, 64);
+  });
+
+  it("works while signing up, also when it is closed", async () => {
+    env.SIGN_UP = "closed";
+    const token = await newToken();
+    const join = (email: string, ownerToken: string) =>
+      call("POST", "/api/auth/register", { token: null, body: { email, password: "correct horse", ownerToken } });
+    assert.equal((await join("ann@example.com", token)).status, 409);
+    const joined = await join("bob@example.com", token);
+    assert.equal(joined.status, 201);
+    const { limit, owner } = (await as(joined.body.token)("GET", "/api/auth/me")).body;
+    assert.deepEqual([limit, owner], [null, false]);
+    assert.equal((await join("eve@example.com", token)).status, 401);
+    assert.equal((await join("eve@example.com", "nope")).status, 401);
+  });
+
+  describe("at most 5 accounts with the limit", () => {
+    // Every request from its own address.
+    let address = 0;
+    const join = (name: string, ownerToken?: string) =>
+      call("POST", "/api/auth/register", {
+        token: null,
+        headers: { "CF-Connecting-IP": `1.1.1.${++address}` },
+        body: { email: `${name}@example.com`, password: "correct horse", ...(ownerToken && { ownerToken }) },
+      });
+    const statuses = async (names: string[]) => (await Promise.all(names.map((name) => join(name)))).map(({ status }) => status);
+
+    it("refuses the sixth, also with parallel requests", async () => {
+      // Ann is the first one.
+      assert.deepEqual((await statuses(["a", "b", "c", "d", "e", "f"])).sort(), [201, 201, 201, 201, 403, 403]);
+      const full = await join("g");
+      assert.deepEqual([full.status, full.body.error.code], [403, "sign_up_full"]);
+      assert.equal((await join("ann")).body.error.code, "email_taken");
+      const login = await call("POST", "/api/auth/login", { token: null, body: { email: "ann@example.com", password: "correct horse" } });
+      assert.equal(login.status, 200);
+    });
+
+    it("lets in with a token and as the owner, and a token makes room", async () => {
+      await statuses(["a", "b", "c", "d"]);
+      assert.equal((await join("friend", await newToken())).status, 201);
+      assert.equal((await join("me", "secret")).status, 201);
+      assert.equal((await join("e")).status, 403);
+      await as(ann)("POST", "/api/auth/access", { token: await newToken() });
+      assert.equal((await join("e")).status, 201);
+      assert.equal((await join("f")).status, 403);
+    });
+  });
+
+  it("allows 10 guesses an hour", async () => {
+    for (let i = 0; i < 10; i++) assert.equal((await as(ann)("POST", "/api/auth/access", { token: "x" })).status, 422);
+    assert.equal((await as(ann)("POST", "/api/auth/access", { token: await newToken() })).status, 429);
   });
 });
 

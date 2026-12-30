@@ -20,12 +20,18 @@ export async function emailOf(db: Database, user: number): Promise<string | null
   return (await db.prepare("SELECT email FROM users WHERE id = ?").bind(user).first())?.email ?? null;
 }
 
-// Null when the email is taken.
-export async function addUser(db: Database, email: string, password: string): Promise<User | null> {
-  return db
-    .prepare(`INSERT INTO users (email, password) VALUES (?, ?) ON CONFLICT(email) DO NOTHING RETURNING ${COLUMNS}`)
-    .bind(email, password)
+// Accounts with the limit, of all people together (REQ-ACCOUNT-006).
+const MAX_LIMITED = 5;
+
+// "anyway" adds the account without looking for room. The check is a part of the INSERT, so parallel requests cannot get around it.
+export async function addUser(db: Database, email: string, password: string, anyway: boolean): Promise<User | "taken" | "full"> {
+  const added = await db
+    .prepare(
+      `INSERT INTO users (email, password) SELECT ?, ? WHERE ? OR (SELECT COUNT(*) FROM users WHERE id <> ${OWNER} AND id NOT IN (SELECT user_id FROM access_tokens WHERE user_id IS NOT NULL)) < ${MAX_LIMITED} ON CONFLICT(email) DO NOTHING RETURNING ${COLUMNS}`,
+    )
+    .bind(email, password, anyway ? 1 : 0)
     .first();
+  return added ?? ((await findUser(db, email)) ? "taken" : "full");
 }
 
 // Null when the owner has an email already or this one is taken.

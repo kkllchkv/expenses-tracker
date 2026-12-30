@@ -136,6 +136,8 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 ## REQ-UI-011: Account
 
 - The email of the account and "Sign out".
+- With a limit: how much of it is used, a field for an access token and "Remove the limit".
+- For the owner: "Create access token" shows a new token once, with "Copy".
 - "Export CSV" downloads all records.
 - "Import CSV" opens a file and first shows what will happen: how many records are new, how many are already
   saved, unknown categories and lines with errors (10 at most, then their number). "Add N records" saves
