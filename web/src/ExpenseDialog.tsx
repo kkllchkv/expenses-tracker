@@ -27,11 +27,14 @@ export function ExpenseDialog({ expense, onClose }: { expense?: Expense; onClose
   return (
     <Dialog title={expense ? "Edit expense" : "Add expense"} onClose={onClose}>
       <form className="space-y-3" onSubmit={state.submit} noValidate>
-        <Field state={state} prefix="dialog" name="amount" label="Amount" inputMode="decimal" autoFocus />
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field state={state} prefix="dialog" name="amount" label="Amount" inputMode="decimal" autoFocus />
+          <CurrencyField state={state} />
+        </div>
+        {/* Not lower: the calendar of the browser opens downwards and needs room. */}
+        <Field state={state} prefix="dialog" name="day" label="Date" type="date" />
         <CategoryField state={state} prefix="dialog" />
         <CommentField state={state} />
-        <CurrencyField state={state} />
-        <Field state={state} prefix="dialog" name="day" label="Date" type="date" />
         {save.error && <p className="error" role="alert">{save.error.message}</p>}
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" className="pill" onClick={onClose}>Cancel</button>

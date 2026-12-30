@@ -22,6 +22,8 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
   window on every page when no field has focus.
 - On narrow screens the sidebar becomes a bar at the bottom, icons above the names, and "Account" moves to
   the top. From 320 px wide nothing scrolls sideways.
+- In a window the date field is above the category, so that the calendar of the browser, which opens downwards,
+  fits on the screen: at least 200 px stay below the field when the page is 660 px high.
 - Text stays readable in every state of a control: chosen, hovered, disabled, with an error.
 
 ## REQ-UI-003: Add expense

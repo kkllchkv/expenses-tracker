@@ -55,16 +55,19 @@ export function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onC
           </label>
           {nameWrong && <span id="schedule-name-error" className="error">Enter a name, for example Rent</span>}
         </div>
-        <Field state={state} prefix="schedule" name="amount" label="Amount" inputMode="decimal" />
-        <CurrencyField state={state} />
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field state={state} prefix="schedule" name="amount" label="Amount" inputMode="decimal" />
+          <CurrencyField state={state} />
+          {/* Not lower: the calendar of the browser opens downwards and needs room. */}
+          <Field state={state} prefix="schedule" name="day" label="Next payment" type="date" />
+          <label className="block">
+            <span className="label">Repeats</span>
+            <select className="input select" value={every} onChange={(e) => setEvery(e.target.value as Every)}>
+              {EVERY.map((value) => <option key={value} value={value}>{EVERY_TEXT[value]}</option>)}
+            </select>
+          </label>
+        </div>
         <CategoryField state={state} prefix="schedule" />
-        <label className="block">
-          <span className="label">Repeats</span>
-          <select className="input select" value={every} onChange={(e) => setEvery(e.target.value as Every)}>
-            {EVERY.map((value) => <option key={value} value={value}>{EVERY_TEXT[value]}</option>)}
-          </select>
-        </label>
-        <Field state={state} prefix="schedule" name="day" label="Next payment" type="date" />
         {save.error && <p className="error" role="alert">{save.error.message}</p>}
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" className="pill" onClick={onClose}>Cancel</button>
