@@ -1,5 +1,5 @@
 // Every request of the application.
-import type { Budget, BudgetState, Category, Currency, MoneySum, ScheduleFields, ScheduleStatus } from "../../core/src/index.ts";
+import type { Budget, BudgetState, Category, Currency, Every, MoneySum, ScheduleFields, ScheduleStatus } from "../../core/src/index.ts";
 import type { Expense, Rate } from "./logic.ts";
 
 const TOKEN_KEY = "expenses-token";
@@ -56,6 +56,27 @@ export interface Session {
 
 export type Schedule = ScheduleFields & { id: number; status: ScheduleStatus };
 export type BudgetItem = Budget & BudgetState & { payments: { name: string; due: string; amount: number; currency: Currency }[] };
+// A payment of a schedule in a month, "id" is the schedule.
+export interface PlannedPayment {
+  id: number;
+  name: string;
+  category: string;
+  due: string;
+  amount: number;
+  currency: Currency;
+  every: Every;
+  // Whether it takes money from the budgets.
+  reserved: boolean;
+  isNext: boolean;
+  // The first month it can be moved to with the following ones.
+  earliest: string;
+}
+export interface MonthBudgets {
+  month: string;
+  items: BudgetItem[];
+  payments: PlannedPayment[];
+  rates: Rate[];
+}
 export type OwnedCategory = Category & { custom: boolean };
 
 export interface Report {
@@ -112,7 +133,7 @@ export const api = {
   remove: (id: number) => request<void>(`/expenses/${id}`, { method: "DELETE" }),
   change: (id: number, changes: object) =>
     request<Expense>(`/expenses/${id}`, { method: "PATCH", body: JSON.stringify(changes) }),
-  budgets: (month: string) => request<{ month: string; items: BudgetItem[]; rates: Rate[] }>(`/budgets${query({ month })}`),
+  budgets: (month: string) => request<MonthBudgets>(`/budgets${query({ month })}`),
   saveBudget: ({ category, month, ...limit }: Budget & { month: string }) =>
     request<Budget>(`/budgets/${category}${query({ month })}`, { method: "PUT", body: JSON.stringify(limit) }),
   removeBudget: ({ category, month }: { category: string; month: string }) =>
@@ -125,6 +146,10 @@ export const api = {
   // "due" is the payment on the screen: the server refuses to handle it twice.
   handleSchedule: (id: number, action: "pay" | "skip", due: string) =>
     request(`/schedules/${id}/${action}`, { method: "POST", body: JSON.stringify({ due }) }),
+  movePayment: ({ id, ...move }: { id: number; due: string; month: string; following: boolean }) =>
+    request<void>(`/schedules/${id}/move`, { method: "POST", body: JSON.stringify(move) }),
+  reservePayment: ({ id, ...change }: { id: number; due: string; reserved: boolean }) =>
+    request<void>(`/schedules/${id}/reserved`, { method: "PUT", body: JSON.stringify(change) }),
   exportCsv: async () => (await send("/expenses/export", {}, token.get())).blob(),
   importCsv: (text: string, dryRun: boolean) =>
     request<Imported>(`/expenses/import?dryRun=${dryRun}`, { method: "POST", body: text, headers: { "Content-Type": "text/csv" } }),

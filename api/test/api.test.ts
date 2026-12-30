@@ -393,6 +393,7 @@ describe("REQ-API-008 budgets", () => {
         { category: "total", amount: 900, currency: "VND", spent: 950, planned: 0, remaining: -50, percent: 105, status: "exceeded", payments: [] },
         { category: "drinks", amount: 1000, currency: "VND", spent: 900, planned: 0, remaining: 100, percent: 90, status: "warning", payments: [] },
       ],
+      payments: [],
       rates: [],
     });
     const january = await list({ "X-Test-Now": "2027-01-01T00:00:00+07:00" });
@@ -682,6 +683,116 @@ describe("REQ-API-009 scheduled payments", () => {
     assert.equal((await act("skip", "2027-01-31")).status, 404);
   });
 
+  // [name, day, how often, reserved] of the planned payments of a month.
+  const plans = async (month: string) =>
+    (await call("GET", `/api/budgets?month=${month}`)).body.payments.map((p: any) => [p.name, p.due, p.every, p.reserved]);
+  const move = (body: object, id = 1) => call("POST", `/api/schedules/${id}/move`, { body });
+  const reserve = (due: string, reserved: boolean, id = 1) => call("PUT", `/api/schedules/${id}/reserved`, { body: { due, reserved } });
+
+  it("REQ-SCHEDULE-003 a single payment is gone when paid or skipped", async () => {
+    await create({ ...rent, every: "once" });
+    const paid = await act("pay", "2026-12-31");
+    assert.equal(paid.status, 201);
+    assert.equal(paid.body.schedule, null);
+    assert.equal(paid.body.expense.note, "Rent");
+    assert.deepEqual(await list(), []);
+    assert.equal((await act("pay", "2026-12-31")).status, 404);
+    await create({ ...rent, every: "once" });
+    assert.equal((await act("skip", "2026-12-31", 2)).status, 204);
+    assert.deepEqual(await list(), []);
+    assert.equal((await expenses()).length, 1);
+  });
+
+  it("REQ-API-008 lists all payments of a month without any budget", async () => {
+    await create({ ...rent, next: "2027-01-15", currency: "RUB" });
+    const { body } = await call("GET", "/api/budgets?month=2027-02", { headers: { "X-Test-Rates": "down" } });
+    assert.deepEqual(body, {
+      month: "2027-02",
+      items: [],
+      rates: [],
+      payments: [{
+        id: 1, name: "Rent", category: "home", due: "2027-02-15", amount: 9_000_000, currency: "RUB", every: "month",
+        reserved: true, isNext: false, earliest: "2027-02",
+      }],
+    });
+    assert.equal((await call("GET", "/api/budgets?month=2027-01")).body.payments[0].isNext, true);
+  });
+
+  it("REQ-SCHEDULE-005 moves a single payment", async () => {
+    await create({ ...rent, every: "once", next: "2027-01-31" });
+    await reserve("2027-01-31", false);
+    assert.equal((await move({ due: "2027-01-31", month: "2027-02" })).status, 204);
+    assert.deepEqual(await plans("2027-01"), []);
+    assert.deepEqual(await plans("2027-02"), [["Rent", "2027-02-28", "once", false]]);
+    assert.equal((await list()).length, 1);
+  });
+
+  it("REQ-SCHEDULE-005 moves one payment of a series", async () => {
+    await create({ ...rent, next: "2027-01-15" });
+    await reserve("2027-02-15", false);
+    assert.equal((await move({ due: "2027-02-15", month: "2027-03" })).status, 204);
+    assert.deepEqual(await plans("2027-02"), []);
+    assert.deepEqual(await plans("2027-03"), [["Rent", "2027-03-15", "month", true], ["Rent", "2027-03-15", "once", false]]);
+    await move({ due: "2027-01-15", month: "2027-04" });
+    assert.deepEqual((await list()).map((item: any) => [item.next, item.every]), [["2027-03-15", "month"], ["2027-03-15", "once"], ["2027-04-15", "once"]]);
+  });
+
+  it("REQ-SCHEDULE-005 moves a payment with all following", async () => {
+    await create({ ...rent, next: "2027-01-15" });
+    assert.equal((await move({ due: "2027-01-15", month: "2027-03", following: true })).status, 204);
+    assert.deepEqual(await plans("2027-02"), []);
+    assert.equal((await plans("2027-04")).length, 1);
+    assert.equal((await list())[0].next, "2027-03-15");
+    await move({ due: "2027-04-15", month: "2027-06", following: true });
+    assert.deepEqual([(await plans("2027-04")).length, (await plans("2027-05")).length, (await plans("2027-06")).length], [0, 0, 1]);
+    assert.equal((await act("skip", "2027-03-15")).body.next, "2027-06-15");
+  });
+
+  it("REQ-SCHEDULE-006 a switched off payment takes no money", async () => {
+    await call("PUT", "/api/budgets/total", { body: { amount: 10_000_000 } });
+    await create({ ...rent, next: "2027-01-15" });
+    const total = async (month: string) => (await call("GET", `/api/budgets?month=${month}`)).body.items[0];
+    assert.equal((await reserve("2027-01-15", false)).status, 204);
+    await reserve("2027-01-15", false);
+    assert.deepEqual([(await total("2027-01")).planned, (await total("2027-01")).payments], [0, []]);
+    assert.equal((await total("2027-02")).planned, 9_000_000);
+    assert.deepEqual(await plans("2027-01"), [["Rent", "2027-01-15", "month", false]]);
+    await reserve("2027-01-15", true);
+    assert.equal((await total("2027-01")).planned, 9_000_000);
+  });
+
+  it("refuses to move or switch what is not planned", async () => {
+    await create({ ...rent, next: "2027-01-15" });
+    await move({ due: "2027-02-15", month: "2027-03" });
+    for (const due of ["2026-12-15", "2027-01-16", "2027-02-15"]) {
+      const answers = [await move({ due, month: "2027-04" }), await reserve(due, false)];
+      for (const { status, body } of answers) assert.deepEqual([status, body.error.code], [409, "not_planned"]);
+    }
+    assert.equal((await move({ due: "2027-01-15", month: "2027-04" }, 9)).status, 404);
+    assert.equal((await reserve("2027-01-15", false, 9)).status, 404);
+    for (const body of [{ month: "2026-11" }, { month: "2028-01" }, { month: "2027-01" }, { month: "2026-12", following: true }, {}]) {
+      assert.equal((await move({ due: "2027-01-15", ...body })).status, 422, JSON.stringify(body));
+    }
+  });
+
+  it("an edited day brings a payment moved away back", async () => {
+    await create({ ...rent, next: "2027-01-15" });
+    await move({ due: "2027-02-15", month: "2027-05" });
+    await change({ next: "2027-02-15" });
+    assert.equal((await plans("2027-02")).length, 1);
+    await reserve("2027-02-15", false);
+    await change({ every: "once", next: "2027-02-20" });
+    assert.deepEqual(await plans("2027-02"), [["Rent", "2027-02-20", "once", false]]);
+  });
+
+  it("two requests together do not move a payment twice", async () => {
+    await create({ ...rent, next: "2027-01-15" });
+    const body = { due: "2027-01-15", month: "2027-03" };
+    const answers = await Promise.all([move(body), move(body)]);
+    assert.deepEqual(answers.map(({ status }) => status).sort(), [204, 409]);
+    assert.equal((await list()).length, 2);
+  });
+
   it("protects its own category and goes away with the test reset", async () => {
     await call("POST", "/api/categories", { body: { name: "Cat" } });
     await create({ ...rent, category: "custom-1" });
@@ -808,6 +919,8 @@ describe("REQ-ACCOUNT accounts", () => {
       ["DELETE", "/api/schedules/1", undefined, 404],
       ["POST", "/api/schedules/1/pay", { due: "2026-12-27" }, 404],
       ["POST", "/api/schedules/1/skip", { due: "2026-12-27" }, 404],
+      ["POST", "/api/schedules/1/move", { due: "2026-12-27", month: "2027-01" }, 404],
+      ["PUT", "/api/schedules/1/reserved", { due: "2026-12-27", reserved: false }, 404],
       ["POST", "/api/expenses", { category: "custom-1", amount: 1 }, 422],
       ["POST", "/api/schedules", rent, 422],
       ["PUT", "/api/budgets/custom-1", { amount: 1 }, 404],

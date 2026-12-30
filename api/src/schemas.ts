@@ -97,13 +97,27 @@ export const budgetList = z
         payments: z.array(z.strictObject({ name: z.string(), due: z.string(), amount, currency })),
       }),
     ),
+    payments: z.array(
+      z.strictObject({
+        id: z.number().int(),
+        name: z.string(),
+        category: z.string(),
+        due: z.string(),
+        amount,
+        currency,
+        every: z.enum(EVERY),
+        reserved: z.boolean(),
+        isNext: z.boolean(),
+        earliest: z.string(),
+      }),
+    ),
     rates: z.array(z.strictObject({ from: currency, to: currency, rate: z.number() })),
   })
   .openapi("BudgetList");
 export const budgetParam = z.object({ category: z.string() });
 
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional().openapi({ example: "2026-12" });
-export const budgetQuery = z.object({ month });
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).openapi({ example: "2026-12" });
+export const budgetQuery = z.object({ month: month.optional() });
 
 const scheduleFields = z.strictObject({
   name: z.string().trim().min(1).max(100).openapi({ example: "Rent" }),
@@ -124,7 +138,9 @@ export const schedule = scheduleFields
   .openapi("Schedule");
 export const scheduleList = z.strictObject({ items: z.array(schedule) }).openapi("ScheduleList");
 export const scheduleDue = z.strictObject({ due: day }).openapi("ScheduleDue");
-export const paidSchedule = z.strictObject({ expense, schedule }).openapi("PaidSchedule");
+export const scheduleMove = z.strictObject({ due: day, month, following: z.boolean().default(false) }).openapi("ScheduleMove");
+export const scheduleReserved = z.strictObject({ due: day, reserved: z.boolean() }).openapi("ScheduleReserved");
+export const paidSchedule = z.strictObject({ expense, schedule: schedule.nullable() }).openapi("PaidSchedule");
 
 export const report = z
   .strictObject({
@@ -167,6 +183,6 @@ export const listQuery = z.object({
 export const dayQuery = z.object({ date: day.optional(), currency: currency.optional() });
 export const weekQuery = z.object({ currency: currency.optional() });
 export const monthQuery = z.object({
-  month,
+  month: month.optional(),
   currency: currency.optional(),
 });

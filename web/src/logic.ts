@@ -1,5 +1,6 @@
 // Pure logic of the web application, without React.
-import { countDays, daysUntil, isRealDay, mondayOf, readAmount, scale, totalsByCurrency, typedAmount, type Currency, type Every } from "../../core/src/index.ts";
+import { countDays, daysUntil, isRealDay, mondayOf, readAmount, scale, TOTAL, totalsByCurrency, typedAmount, type Currency, type Every } from "../../core/src/index.ts";
+import type { MonthBudgets, PlannedPayment } from "./api.ts";
 
 export interface Expense {
   id: number;
@@ -79,7 +80,10 @@ export function checkAmountRange(from: string, to: string, currency: Currency) {
   return { errors, range };
 }
 
-export const EVERY_TEXT: Record<Every, string> = { week: "Every week", month: "Every month", year: "Every year" };
+export const EVERY_TEXT: Record<Every, string> = { once: "Once", week: "Every week", month: "Every month", year: "Every year" };
+
+export const monthTitle = (month: string, style: "long" | "short" = "long"): string =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: style, year: "numeric" });
 
 export function dueText(day: string, today: string): string {
   const days = daysUntil(day, today);
@@ -214,4 +218,18 @@ export function readStoredList(text: string | null, session: string | null): Che
   } catch {
     return [];
   }
+}
+
+// The month as it will be when a single payment goes from one month to another: the blocks and the total.
+export function previewMove(data: MonthBudgets, move: { payment: PlannedPayment; from: string; to: string }, rates: Rate[]): MonthBudgets {
+  const { payment, from, to } = move;
+  if (from === to || (data.month !== from && data.month !== to)) return data;
+  const comes = data.month === to;
+  const others = data.payments.filter((other) => other.id !== payment.id || other.due !== payment.due);
+  const items = data.items.map((item) => {
+    if (item.category !== TOTAL || !payment.reserved) return item;
+    const amount = convert(payment.amount, payment.currency, item.currency, [...data.rates, ...rates]);
+    return amount === null ? item : { ...item, planned: item.planned + (comes ? amount : -amount) };
+  });
+  return { ...data, items, payments: comes ? [...others, payment] : others };
 }

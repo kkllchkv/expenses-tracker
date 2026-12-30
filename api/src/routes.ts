@@ -21,8 +21,11 @@ import {
   addSchedule,
   handlePayment,
   listSchedules,
+  movePayment,
   removeSchedule,
+  reservePayment,
   updateSchedule,
+  type Changed,
   type ScheduleRow,
 } from "../../db/src/schedules.ts";
 import { apiError, ratesFor, today, type AppContext, type AppEnv } from "./context.ts";
@@ -236,7 +239,29 @@ const skipSchedule = createRoute({
   path: "/api/schedules/{id}/skip",
   security,
   request: { params: schemas.idParam, body: jsonBody(schemas.scheduleDue) },
-  responses: { 200: json(schemas.schedule, "Moved to the following payment"), ...notFound, ...notNext, ...failures },
+  responses: {
+    200: json(schemas.schedule, "Moved to the following payment"),
+    204: { description: "It was a single payment, nothing follows" },
+    ...notFound, ...notNext, ...failures,
+  },
+});
+
+const notPlanned = { 409: json(schemas.error, "Not planned any more") };
+
+const moveSchedule = createRoute({
+  method: "post",
+  path: "/api/schedules/{id}/move",
+  security,
+  request: { params: schemas.idParam, body: jsonBody(schemas.scheduleMove) },
+  responses: { 204: { description: "Moved to the month" }, ...notFound, ...notPlanned, ...failures },
+});
+
+const reserveSchedule = createRoute({
+  method: "put",
+  path: "/api/schedules/{id}/reserved",
+  security,
+  request: { params: schemas.idParam, body: jsonBody(schemas.scheduleReserved) },
+  responses: { 204: { description: "Switched" }, ...notFound, ...notPlanned, ...failures },
 });
 
 const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
@@ -255,6 +280,7 @@ const reportRoute = <Q extends z.ZodObject>(path: string, query: Q) =>
 const noRates = apiError("rates_unavailable", "No exchange rate source answers");
 const noSchedule = apiError("not_found", "No such scheduled payment");
 const notNextPayment = apiError("not_next_payment", "This payment is already handled or is not the next one");
+const notPlannedPayment = apiError("not_planned", "This payment is already handled or moved, load the page again");
 const unknownCategory = apiError("validation_error", "category: No such category");
 
 // Fills in what was left out.
@@ -386,8 +412,8 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
     if (!key) return c.json(wrongMonth, 422);
     const loaded = await loadBudgets(c.env.DB, c.var.user, key, today(c), ratesFor(c));
     if (loaded.status === "rates_unavailable") return c.json(noRates, 503);
-    const { month, items, rates } = loaded;
-    return c.json({ month, items, rates }, 200);
+    const { month, items, payments, rates } = loaded;
+    return c.json({ month, items, payments, rates }, 200);
   });
 
   app.openapi(putBudget, async (c) => {
@@ -434,7 +460,7 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
     if (handled.status !== "ok") {
       return handled.status === "missing" ? c.json(noSchedule, 404) : c.json(notNextPayment, 409);
     }
-    return c.json({ expense: handled.expense!, schedule: withStatus(c, handled.schedule) }, 201);
+    return c.json({ expense: handled.expense!, schedule: handled.schedule && withStatus(c, handled.schedule) }, 201);
   });
 
   app.openapi(skipSchedule, async (c) => {
@@ -442,7 +468,25 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
     if (handled.status !== "ok") {
       return handled.status === "missing" ? c.json(noSchedule, 404) : c.json(notNextPayment, 409);
     }
-    return c.json(withStatus(c, handled.schedule), 200);
+    return handled.schedule ? c.json(withStatus(c, handled.schedule), 200) : c.body(null, 204);
+  });
+
+  const changedResponse = (c: AppContext, result: Changed): any => {
+    if (result === "ok") return c.body(null, 204);
+    if (result === "missing") return c.json(noSchedule, 404);
+    if (result === "not_planned") return c.json(notPlannedPayment, 409);
+    return c.json(apiError("validation_error", "month: The payment cannot be moved there this way"), 422);
+  };
+
+  app.openapi(moveSchedule, async (c) => {
+    const { due, month, following } = c.req.valid("json");
+    if (!isBudgetMonth(month, today(c))) return c.json(wrongMonth, 422);
+    return changedResponse(c, await movePayment(c.env.DB, c.var.user, c.req.valid("param").id, { due, month, following, today: today(c) }));
+  });
+
+  app.openapi(reserveSchedule, async (c) => {
+    const { due, reserved } = c.req.valid("json");
+    return changedResponse(c, await reservePayment(c.env.DB, c.var.user, c.req.valid("param").id, due, reserved));
   });
 
   app.openapi(remove, async (c) => {

@@ -1,4 +1,14 @@
-import { duesUntil, nextAfter, type Currency, type ScheduleFields } from "../../core/src/index.ts";
+import {
+  duesUntil,
+  earliestMonth,
+  followingDay,
+  moveFollowing,
+  moveOne,
+  type Currency,
+  type Every,
+  type ScheduleFields,
+  type Series,
+} from "../../core/src/index.ts";
 import { EXPENSE_COLUMNS, type Database, type ExpenseRow } from "./expenses.ts";
 
 export interface ScheduleRow extends ScheduleFields {
@@ -6,10 +16,17 @@ export interface ScheduleRow extends ScheduleFields {
 }
 
 export type Handled =
-  | { status: "ok"; schedule: ScheduleRow; expense: ExpenseRow | null }
+  // No schedule after a single payment.
+  | { status: "ok"; schedule: ScheduleRow | null; expense: ExpenseRow | null }
   | { status: "missing" | "not_next" };
 
 const COLUMNS = "id, name, category, amount, currency, every, next";
+
+// The row as it is saved, with the lists of days.
+const ALL = `${COLUMNS}, start, gone, off`;
+type SavedSchedule = ScheduleRow & Series & { off: string[] };
+
+const read = (row: any): SavedSchedule => ({ ...row, gone: JSON.parse(row.gone), off: JSON.parse(row.off) });
 
 export async function listSchedules(db: Database, user: number): Promise<ScheduleRow[]> {
   const { results } = await db.prepare(`SELECT ${COLUMNS} FROM schedules WHERE user_id = ? ORDER BY next, id`).bind(user).all();
@@ -17,23 +34,54 @@ export async function listSchedules(db: Database, user: number): Promise<Schedul
 }
 
 export interface PlannedPayment {
+  // Of the schedule. Several payments of a month may have the same one.
+  id: number;
   name: string;
   category: string;
   due: string;
   amount: number;
   currency: Currency;
+  every: Every;
+  // Whether it takes money from the budgets.
+  reserved: boolean;
+  // Only the next payment of a schedule can be paid.
+  isNext: boolean;
+  // The first month it can be moved to with the following ones.
+  earliest: string;
 }
 
-// Every payment up to the day that is not paid yet, by day. Overdue ones are included.
-export async function plannedPayments(db: Database, user: number, to: string): Promise<PlannedPayment[]> {
+// Every payment up to the last day of "range" that is not paid yet, by day.
+// Overdue ones belong to the current month, because that is where they will be paid.
+export async function plannedPayments(
+  db: Database,
+  user: number,
+  range: { key: string; from: string; to: string },
+  today: string,
+): Promise<PlannedPayment[]> {
   const { results } = await db
-    .prepare(`SELECT ${COLUMNS}, start FROM schedules WHERE user_id = ? AND next <= ? ORDER BY id`)
-    .bind(user, to)
+    .prepare(`SELECT ${ALL} FROM schedules WHERE user_id = ? AND next <= ? ORDER BY id`)
+    .bind(user, range.to)
     .all();
-  const rows: (ScheduleRow & { start: string })[] = results;
-  return rows
-    .flatMap((row) => duesUntil(row, to).map((due) => ({ name: row.name, category: row.category, due, amount: row.amount, currency: row.currency })))
-    .sort((a, b) => a.due.localeCompare(b.due));
+  const from = range.key === today.slice(0, 7) ? "" : range.from;
+  return results
+    .map(read)
+    .flatMap((row: SavedSchedule) =>
+      duesUntil(row, range.to)
+        .filter((due) => due >= from)
+        .map((due) => ({
+          id: row.id,
+          name: row.name,
+          category: row.category,
+          due,
+          amount: row.amount,
+          currency: row.currency,
+          every: row.every,
+          reserved: !row.off.includes(due),
+          isNext: due === row.next,
+          earliest: earliestMonth(row, due, today),
+        })),
+    )
+    .sort((a: PlannedPayment, b: PlannedPayment) => a.due.localeCompare(b.due));
 }
 
 export async function addSchedule(db: Database, user: number, fields: ScheduleFields): Promise<ScheduleRow> {
@@ -46,8 +94,10 @@ export async function addSchedule(db: Database, user: number, fields: ScheduleFi
     .first();
 }
 
-const find = (db: Database, user: number, id: number): Promise<(ScheduleRow & { start: string }) | null> =>
-  db.prepare(`SELECT ${COLUMNS}, start FROM schedules WHERE user_id = ? AND id = ?`).bind(user, id).first();
+async function find(db: Database, user: number, id: number): Promise<SavedSchedule | null> {
+  const row = await db.prepare(`SELECT ${ALL} FROM schedules WHERE user_id = ? AND id = ?`).bind(user, id).first();
+  return row && read(row);
+}
 
 // Null when there is no such schedule.
 export async function updateSchedule(db: Database, user: number, id: number, changes: Partial<ScheduleFields>): Promise<ScheduleRow | null> {
@@ -55,11 +105,16 @@ export async function updateSchedule(db: Database, user: number, id: number, cha
   if (!saved) return null;
   const { name, category, amount, currency, every, next } = { ...saved, ...changes };
   const start = next === saved.next && every === saved.every ? saved.start : next;
+  // Another rhythm has other days. The next payment is always planned and keeps its switch.
+  const same = every === saved.every;
+  const gone = same ? saved.gone.filter((day) => day !== next) : [];
+  const off = (same ? saved.off : []).filter((day) => day !== saved.next && day !== next);
+  if (saved.off.includes(saved.next)) off.push(next);
   return db
     .prepare(
-      `UPDATE schedules SET name = ?, category = ?, amount = ?, currency = ?, every = ?, start = ?, next = ? WHERE user_id = ? AND id = ? RETURNING ${COLUMNS}`,
+      `UPDATE schedules SET name = ?, category = ?, amount = ?, currency = ?, every = ?, start = ?, next = ?, gone = ?, off = ? WHERE user_id = ? AND id = ? RETURNING ${COLUMNS}`,
     )
-    .bind(name, category, amount, currency, every, start, next, user, id)
+    .bind(name, category, amount, currency, every, start, next, JSON.stringify(gone), JSON.stringify(off), user, id)
     .first();
 }
 
@@ -68,16 +123,19 @@ export async function removeSchedule(db: Database, user: number, id: number): Pr
   return meta.changes > 0;
 }
 
-// Moves the schedule to the following payment. With "paidOn" also saves the expense.
+// Moves the schedule to the following payment, a single one is removed. With "paidOn" also saves the expense.
 // Both statements check "next" and run in one transaction, so two requests cannot pay twice.
 export async function handlePayment(db: Database, user: number, id: number, due: string, paidOn: string | null): Promise<Handled> {
   const saved = await find(db, user, id);
   if (!saved) return { status: "missing" };
   if (saved.next !== due) return { status: "not_next" };
 
-  const move = db
-    .prepare(`UPDATE schedules SET next = ? WHERE user_id = ? AND id = ? AND next = ? RETURNING ${COLUMNS}`)
-    .bind(nextAfter(saved.start, saved.every, due), user, id, due);
+  const following = followingDay(saved, due);
+  const move = following
+    ? db
+        .prepare(`UPDATE schedules SET next = ? WHERE user_id = ? AND id = ? AND next = ? RETURNING ${COLUMNS}`)
+        .bind(following, user, id, due)
+    : db.prepare(`DELETE FROM schedules WHERE user_id = ? AND id = ? AND next = ? RETURNING ${COLUMNS}`).bind(user, id, due);
   const save = db
     .prepare(
       `INSERT INTO expenses (user_id, day, amount, currency, category, note) SELECT user_id, ?, amount, currency, category, name FROM schedules WHERE user_id = ? AND id = ? AND next = ? RETURNING ${EXPENSE_COLUMNS}`,
@@ -86,7 +144,67 @@ export async function handlePayment(db: Database, user: number, id: number, due:
   const answers = await db.batch(paidOn ? [save, move] : [move]);
   const schedule = answers.at(-1)!.results[0];
   if (!schedule) return { status: "not_next" };
-  return { status: "ok", schedule, expense: paidOn ? answers[0]!.results[0] : null };
+  return { status: "ok", schedule: following ? schedule : null, expense: paidOn ? answers[0]!.results[0] : null };
+}
+
+export type Changed = "ok" | "missing" | "not_planned" | "impossible";
+
+// The saved schedule when the day is one of its payments that are not paid yet.
+async function findPlanned(db: Database, user: number, id: number, due: string): Promise<SavedSchedule | "missing" | "not_planned"> {
+  const saved = await find(db, user, id);
+  if (!saved) return "missing";
+  return duesUntil(saved, due).includes(due) ? saved : "not_planned";
+}
+
+// Writes the days of a schedule, unless another request has changed them since "saved" was read.
+const updateDays = (db: Database, user: number, saved: SavedSchedule, { start, next, gone, off }: SavedSchedule) =>
+  db
+    .prepare("UPDATE schedules SET start = ?, next = ?, gone = ?, off = ? WHERE user_id = ? AND id = ? AND next = ? AND gone = ? AND off = ?")
+    .bind(start, next, JSON.stringify(gone), JSON.stringify(off), user, saved.id, saved.next, JSON.stringify(saved.gone), JSON.stringify(saved.off));
+
+// Switches whether one payment takes money from the budgets.
+export async function reservePayment(db: Database, user: number, id: number, due: string, reserved: boolean): Promise<Changed> {
+  const saved = await findPlanned(db, user, id, due);
+  if (typeof saved === "string") return saved;
+  const off = saved.off.filter((day) => day !== due);
+  const { meta } = await updateDays(db, user, saved, { ...saved, off: reserved ? off : [...off, due] }).run();
+  return meta.changes ? "ok" : "not_planned";
+}
+
+// Moves one payment to another month, or that payment with all after it.
+export async function movePayment(
+  db: Database,
+  user: number,
+  id: number,
+  { due, month, following, today }: { due: string; month: string; following: boolean; today: string },
+): Promise<Changed> {
+  const saved = await findPlanned(db, user, id, due);
+  if (typeof saved === "string") return saved;
+  if (month === due.slice(0, 7)) return "impossible";
+  const isOff = saved.off.includes(due);
+
+  if (following && saved.every !== "once") {
+    const moved = moveFollowing(saved, due, month, today);
+    if (!moved) return "impossible";
+    const { meta } = await updateDays(db, user, saved, { ...saved, ...moved }).run();
+    return meta.changes ? "ok" : "not_planned";
+  }
+
+  const { day, rest } = moveOne(saved, due, month, today);
+  if (!rest) {
+    const { meta } = await updateDays(db, user, saved, { ...saved, start: day, next: day, off: isOff ? [day] : [] }).run();
+    return meta.changes ? "ok" : "not_planned";
+  }
+  // Both run in one transaction. The copy comes first and checks the same values, so it is made once.
+  const [copied] = await db.batch([
+    db
+      .prepare(
+        "INSERT INTO schedules (user_id, name, category, amount, currency, every, start, next, off) SELECT user_id, name, category, amount, currency, 'once', ?, ?, ? FROM schedules WHERE user_id = ? AND id = ? AND next = ? AND gone = ? AND off = ? RETURNING id",
+      )
+      .bind(day, day, JSON.stringify(isOff ? [day] : []), user, id, saved.next, JSON.stringify(saved.gone), JSON.stringify(saved.off)),
+    updateDays(db, user, saved, { ...saved, ...rest, off: saved.off.filter((other) => other !== due) }),
+  ]);
+  return copied!.results.length ? "ok" : "not_planned";
 }
 
 // For the test environment only.

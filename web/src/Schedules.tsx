@@ -12,7 +12,7 @@ import { useCategories } from "./useCategories.ts";
 const COLOR = { overdue: "text-danger", today: "text-warning", soon: "text-warning", later: "text-muted" };
 
 // The day is in the key: the statuses change at midnight.
-const useSchedules = () => useQuery({ queryKey: ["schedules", today()], queryFn: api.schedules });
+export const useSchedules = () => useQuery({ queryKey: ["schedules", today()], queryFn: api.schedules });
 
 const amountOf = (item: Schedule) => formatAmount(item.amount, item.currency);
 
@@ -47,7 +47,7 @@ export function Schedules() {
       {schedules.data && !items.length && (
         <div className="card py-10 text-center">
           <p className="font-bold">No scheduled payments</p>
-          <p className="mt-1 text-sm text-muted">Add rent or a subscription to be reminded about it.</p>
+          <p className="mt-1 text-sm text-muted">Add rent, a subscription or a single payment to be reminded about it.</p>
         </div>
       )}
 

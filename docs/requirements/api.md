@@ -103,9 +103,12 @@ are ignored.
 ## REQ-API-008: Budgets
 
 - `GET /api/budgets?month=YYYY-MM` (default current month) returns the `month`, `items` with `category`, `amount`, `currency`, `spent`,
-  `planned`, `remaining`, `percent`, `status`, `payments`, and the `rates` used. `payments` are the ones behind
-  `planned`, by day: `name`, `due`, `amount` and `currency` as they are saved. `total` comes first, then the order of
+  `planned`, `remaining`, `percent`, `status`, `payments`, and the `rates` used. `payments` of an item are the ones behind
+  its `planned`, by day: `name`, `due`, `amount` and `currency` as they are saved. `total` comes first, then the order of
   REQ-CATEGORY-001.
+- `payments` of the whole answer are all planned payments of the month, also without any budget and with the switched off
+  ones: `id` of the schedule, `name`, `category`, `due`, `amount`, `currency`, `every`, `reserved`, `isNext` (it can be
+  paid now) and `earliest`, the first month it can be moved to together with the following ones.
 - `PUT /api/budgets/{category}` with `amount` and optional `currency` creates or replaces a budget (200).
   An unknown category, `other` included, gives 404.
 - `DELETE /api/budgets/{category}?month=YYYY-MM` removes it from the month on (204), 404 if the month has none.
@@ -123,6 +126,10 @@ are ignored.
   `schedule` (201). `POST /api/schedules/{id}/skip` with the same body returns the moved schedule (200).
   `due` is the payment the user sees. When it is not the next one, the answer is 409 `not_next_payment` and
   nothing changes, so a repeated request does not pay twice.
+  After a single payment `schedule` is `null`, and `skip` answers 204.
+- `POST /api/schedules/{id}/move` with `due`, `month` (`YYYY-MM`) and `following` (`false` by default) moves a payment
+  (REQ-SCHEDULE-005). `PUT /api/schedules/{id}/reserved` with `due` and `reserved` switches it (REQ-SCHEDULE-006).
+  Both answer 204. A payment that is not planned any more gives 409 `not_planned`, a month that is not possible 422.
 - An unknown id gives 404.
 
 ## REQ-API-010: Accounts

@@ -49,7 +49,8 @@ Example: the limit is 13 000 000 in December, 15 000 000 is set for January and 
   each budget with today's rate. The currency of a payment never decides whether it counts.
 - A payment belongs to the month of its day, every repetition apart: a weekly one counts 4 or 5 times. Overdue
   payments of earlier months belong to the current month, because that is where they will be paid.
-- "Paid" turns a planned payment into spending, "Skip" removes it from the budget.
+- "Paid" turns a planned payment into spending, "Skip" removes it from the budget. A payment that is switched off
+  (REQ-SCHEDULE-006) does not count.
 
 Example: the limit is 13 000 000 VND, 5 000 000 is spent, rent 7 000 000 VND and a subscription 1 000 RUB are not
 paid. With 1 RUB = 300 VND 7 300 000 is planned, 700 000 is left, the status is `warning`.

@@ -102,7 +102,7 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 - One card per budget: name, spent, planned (when there is any) and limit, percent, a bar with the planned part in
   a paler color, and what is left or how much is over. The statuses are also named in words: "Near the limit",
   "Planned payments do not fit", "Over budget".
-- "Planned payments: N" unfolds their list: name, day and amount in the currency of the budget. A payment in
+- "Planned payments: N" of a category unfolds their list: name, day and amount in the currency of the budget. A payment in
   another currency also shows its own amount.
 - "Set budget" opens a window: what it is for (only what has no budget yet), monthly limit, currency.
 - "Edit" opens the same window for one budget. Deleting asks for confirmation.
@@ -110,6 +110,19 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
   (REQ-BUDGET-004). The page opens with the current month. "Set budget", "Edit" and "Delete" work for the month on
   the screen; both windows name it and say that the change holds for later months too.
 - Without budgets the page says "No budgets yet".
+- "Month" and "Board" switch the view, the choice is remembered in the browser. The month on the screen is kept.
+- Under the budgets of the month there is a block for every planned payment: color of the category, name, amount in
+  the currency of the total limit and its own one, how often.
+- "Board" shows three months side by side, under one another on a narrow screen, with what is left of the total limit.
+  The arrows turn three months at once, without repeating any. A month without a total limit says so and lets set it.
+- "+ Add plan" adds a single payment to its month. The name of a block opens the window of the payment, where it can
+  also be deleted. "Paid" is there for the next payment of a schedule in the current month.
+- A switch makes a payment take no money (REQ-SCHEDULE-006).
+- A block is dragged to another month with a mouse, or with a finger after a short hold. Over an arrow the board turns.
+  Escape cancels. "Move" does the same without dragging. While a single payment is over a month, the numbers already
+  show the result.
+- A repeating payment asks what to move: "This and all following" or "Only this payment". When only the second is
+  possible, it is done without a question.
 
 ## REQ-UI-010: Scheduled
 
@@ -117,6 +130,7 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
   and "Overdue", "Today", "Tomorrow" or "In N days".
 - "Paid" saves the expense and "Skip" does not; both show the following payment and a message.
 - "Add payment" and "Edit" open a window with the fields of REQ-SCHEDULE-001. Everything is required.
+- "Repeats" also has "Once". Such a payment disappears after "Paid" or "Skip".
 - Deleting asks for confirmation. Without payments the page says "No scheduled payments".
 
 ## REQ-UI-011: Account

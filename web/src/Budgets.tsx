@@ -6,7 +6,8 @@ import { api, type BudgetItem } from "./api.ts";
 import { BudgetDialog } from "./BudgetDialog.tsx";
 import { Confirm } from "./Dialog.tsx";
 import { EditIcon } from "./EditIcon.tsx";
-import { convert, formatAmount, shortDay, type Rate } from "./logic.ts";
+import { convert, formatAmount, monthTitle, shortDay, type Rate } from "./logic.ts";
+import { budgetsQuery, Planner, RatesLine } from "./Planner.tsx";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
 
@@ -19,11 +20,14 @@ const STATUS = {
 
 const currentMonth = () => today().slice(0, 7);
 
-// The day is in the key: the rates are of today.
-const useBudgets = (month: string) => useQuery({ queryKey: ["budgets", month, today()], queryFn: () => api.budgets(month) });
+const useBudgets = (month: string) => useQuery(budgetsQuery(month));
 
-const monthTitle = (month: string) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+// Months side by side on the board, and its pages: the year from the current month on.
+const BOARD_MONTHS = 3;
+const BOARD_PAGES = 4;
+
+const VIEW_KEY = "expenses-budgets-view";
+type View = "month" | "board";
 
 function useScopes() {
   const { items, nameOf } = useCategories();
@@ -34,11 +38,67 @@ function useScopes() {
 }
 
 export function Budgets() {
-  const client = useQueryClient();
-  const { scopes, scopeName } = useScopes();
+  const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === "board" ? "board" : "month"));
   const [chosen, setChosen] = useState(currentMonth);
   // The page may stay open until the next month.
   const month = isBudgetMonth(chosen, today()) ? chosen : currentMonth();
+  const board = view === "board";
+
+  const index = monthsBetween(currentMonth(), month);
+  const page = Math.min(Math.floor(index / BOARD_MONTHS), BOARD_PAGES - 1);
+  const months = board ? Array.from({ length: BOARD_MONTHS }, (_, i) => shiftMonth(currentMonth(), page * BOARD_MONTHS + i)) : [month];
+  const target = (by: number) => (board ? shiftMonth(currentMonth(), (page + by) * BOARD_MONTHS) : shiftMonth(month, by));
+  const canTurn = (by: number) => (board ? page + by >= 0 && page + by < BOARD_PAGES : isBudgetMonth(target(by), today()));
+  const turn = (by: number) => {
+    if (canTurn(by)) setChosen(target(by));
+  };
+  const change = (next: View) => {
+    localStorage.setItem(VIEW_KEY, next);
+    setView(next);
+  };
+  const arrow = (by: 1 | -1, name: string) => (
+    // "data-page": a block held over the button turns the page.
+    <button
+      className="pill !px-3 disabled:cursor-default disabled:opacity-40"
+      data-page={by}
+      aria-label={`${name} ${board ? "months" : "month"}`}
+      disabled={!canTurn(by)}
+      onClick={() => turn(by)}
+    >
+      {by < 0 ? "‹" : "›"}
+    </button>
+  );
+
+  return (
+    <div className={board ? "" : "mx-auto max-w-2xl"}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Month">
+          {arrow(-1, "Previous")}
+          <p className="text-center text-muted sm:min-w-36" aria-live="polite" data-testid="budget-month">
+            {board ? `${monthTitle(months[0]!, "short")} – ${monthTitle(months.at(-1)!, "short")}` : monthTitle(month)}
+          </p>
+          {arrow(1, "Next")}
+        </div>
+        <div className="segmented" role="group" aria-label="View">
+          <button aria-pressed={!board} onClick={() => change("month")}>Month</button>
+          <button aria-pressed={board} onClick={() => change("board")}>Board</button>
+        </div>
+      </div>
+      {!board && <MonthLimits month={month} />}
+      <Planner months={months} board={board} onTurn={turn} />
+    </div>
+  );
+}
+
+const monthsBetween = (from: string, to: string) => {
+  let count = 0;
+  while (shiftMonth(from, count) < to) count += 1;
+  return count;
+};
+
+function MonthLimits({ month }: { month: string }) {
+  const client = useQueryClient();
+  const { scopes, scopeName } = useScopes();
   const title = monthTitle(month);
   const budgets = useBudgets(month);
   const [editing, setEditing] = useState<BudgetItem | "new" | null>(null);
@@ -53,15 +113,7 @@ export function Budgets() {
   const error = budgets.error ?? remove.error;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Month">
-          <MonthButton name="Previous month" sign="‹" to={shiftMonth(month, -1)} onChoose={setChosen} />
-          <p className="text-center text-muted sm:min-w-36" aria-live="polite" data-testid="budget-month">{title}</p>
-          <MonthButton name="Next month" sign="›" to={shiftMonth(month, 1)} onChoose={setChosen} />
-        </div>
-        {budgets.data && free.length > 0 && <button className="button" onClick={() => setEditing("new")}>Set budget</button>}
-      </div>
+    <>
       {error && <p className="error mb-4" role="alert">{error.message}</p>}
       {budgets.isPending && <p className="text-muted">Loading…</p>}
       {budgets.data && !items.length && (
@@ -83,11 +135,10 @@ export function Budgets() {
           />
         ))}
       </ul>
-      {budgets.data && budgets.data.rates.length > 0 && (
-        <p className="mt-4 text-sm text-muted" data-testid="rates">
-          Today's rates: {budgets.data.rates.map((r) => `1 ${r.from} = ${Number(r.rate.toPrecision(4))} ${r.to}`).join(", ")}
-        </p>
+      {budgets.data && free.length > 0 && (
+        <button className="pill mt-3 w-full" onClick={() => setEditing("new")}>Set budget</button>
       )}
+      <RatesLine rates={budgets.data?.rates ?? []} />
 
       {editing && (
         <BudgetDialog
@@ -109,20 +160,7 @@ export function Budgets() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-function MonthButton(props: { name: string; sign: string; to: string; onChoose: (month: string) => void }) {
-  return (
-    <button
-      className="pill !px-3 disabled:cursor-default disabled:opacity-40"
-      aria-label={props.name}
-      disabled={!isBudgetMonth(props.to, today())}
-      onClick={() => props.onChoose(props.to)}
-    >
-      {props.sign}
-    </button>
+    </>
   );
 }
 
@@ -155,7 +193,8 @@ function BudgetCard(props: { item: BudgetItem; rates: Rate[]; name: string; onEd
         {text && `${text}: `}
         {item.remaining >= 0 ? `${money(item.remaining)} left` : `${money(-item.remaining)} over`}
       </p>
-      {item.payments.length > 0 && (
+      {/* The payments of the total are all listed under the budgets. */}
+      {item.category !== TOTAL && item.payments.length > 0 && (
         <button className="mt-2 cursor-pointer text-sm font-semibold" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="text-muted" aria-hidden="true">{open ? "▾" : "▸"}</span> Planned payments: {item.payments.length}
         </button>

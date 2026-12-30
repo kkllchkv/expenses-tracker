@@ -14,10 +14,10 @@ import { sumsByCategory, type Database } from "./expenses.ts";
 import type { FetchRates } from "./report.ts";
 import { plannedPayments, type PlannedPayment } from "./schedules.ts";
 
-export type LoadedBudget = Budget & BudgetState & { payments: Omit<PlannedPayment, "category">[] };
+export type LoadedBudget = Budget & BudgetState & { payments: Pick<PlannedPayment, "name" | "due" | "amount" | "currency">[] };
 
 export type LoadedBudgets =
-  | { status: "ok"; month: string; items: LoadedBudget[]; rates: { from: Currency; to: Currency; rate: number }[] }
+  | { status: "ok"; month: string; items: LoadedBudget[]; payments: PlannedPayment[]; rates: { from: Currency; to: Currency; rate: number }[] }
   | { status: "rates_unavailable" };
 
 // Works from the month until the next saved one. Null when nothing can be limited under this id.
@@ -69,14 +69,11 @@ export async function loadBudgets(db: Database, user: number, key: string, today
   const saved = await budgetsOf(db, user, month.key);
   const order = [TOTAL, ...listCategories(await customCategories(db, user)).map((category) => category.id)];
   const budgets = order.flatMap((id) => saved.filter((budget) => budget.category === id));
-  if (!budgets.length) return { status: "ok", month: month.key, items: [], rates: [] };
-
-  const [sums, unpaid] = await Promise.all([
-    sumsByCategory(db, user, month.from, month.to, month.to),
-    plannedPayments(db, user, month.to),
+  const [sums, planned] = await Promise.all([
+    budgets.length ? sumsByCategory(db, user, month.from, month.to, month.to) : [],
+    plannedPayments(db, user, month, today),
   ]);
-  // Overdue payments will be paid in the current month, so they belong to it.
-  const payments = month.key === today.slice(0, 7) ? unpaid : unpaid.filter(({ due }) => due >= month.from);
+  const payments = planned.filter(({ reserved }) => reserved);
   const counts = (budget: Budget) => (row: { category: string }) => budget.category === TOTAL || row.category === budget.category;
   const spentIn = (budget: Budget) => sums.filter(counts(budget));
   const plannedIn = (budget: Budget) => payments.filter(counts(budget)).map((payment) => ({ ...payment, total: payment.amount }));
@@ -97,7 +94,7 @@ export async function loadBudgets(db: Database, user: number, key: string, today
   const items = budgets.map((budget) => ({
     ...budget,
     ...states.get(budget)!,
-    payments: payments.filter(counts(budget)).map(({ category: _, ...payment }) => payment),
+    payments: payments.filter(counts(budget)).map(({ name, due, amount, currency }) => ({ name, due, amount, currency })),
   }));
-  return { status: "ok", month: month.key, items, rates: used };
+  return { status: "ok", month: month.key, items, payments: planned, rates: used };
 }

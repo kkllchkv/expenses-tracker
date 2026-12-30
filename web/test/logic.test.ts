@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readAmount, typedAmount } from "../../core/src/index.ts";
-import { axisDay, chartRange, checkAmountRange, dueText, checkExpense, convert, dayAt, dayDetails, formatAmount, groupAmount, groupByDay, monthName, monthTicks, moveToForm, periodRange, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount, weekday } from "../src/logic.ts";
+import { axisDay, chartRange, checkAmountRange, dueText, checkExpense, convert, dayAt, dayDetails, formatAmount, groupAmount, groupByDay, monthName, monthTicks, moveToForm, periodRange, previewMove, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount, weekday } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -259,5 +259,26 @@ describe("REQ-UI-006 expenses of a day of the chart", () => {
     const at = (x: number) => dayAt(x, { x: 5, width: 400 }, week);
     assert.deepEqual([5, 104, 105, 250, 404].map(at), ["a", "a", "b", "c", "d"]);
     assert.deepEqual([0, 4, 405, 410].map(at), [null, null, null, null]);
+  });
+});
+
+describe("REQ-UI-009 preview of a moved payment", () => {
+  const payment = { id: 1, name: "Exam", category: "a", due: "2027-01-31", amount: 100, currency: "RUB", every: "once", reserved: true, isNext: true, earliest: "2026-12" } as const;
+  const item = (planned: number) => ({ category: "total", amount: 9000, currency: "VND", spent: 0, planned, remaining: 0, percent: 0, status: "ok", payments: [] }) as const;
+  const january = { month: "2027-01", items: [item(315)], payments: [payment], rates: [] } as any;
+  const march = { month: "2027-03", items: [item(0)], payments: [], rates: [] } as any;
+  const rates = [{ from: "RUB", to: "VND", rate: 315 }] as const;
+  const move = { payment, from: "2027-01", to: "2027-03" };
+
+  it("takes the block and its money from one month to the other", () => {
+    const [before, after] = [january, march].map((data) => previewMove(data, move, [...rates]));
+    assert.deepEqual([before!.payments.length, before!.items[0]!.planned], [0, 0]);
+    assert.deepEqual([after!.payments.length, after!.items[0]!.planned], [1, 315]);
+  });
+
+  it("changes no money for a switched off payment, and nothing in other months", () => {
+    assert.equal(previewMove(march, { ...move, payment: { ...payment, reserved: false } }, [...rates]).items[0]!.planned, 0);
+    assert.equal(previewMove({ ...march, month: "2027-02" }, move, [...rates]).payments.length, 0);
+    assert.equal(previewMove(january, { ...move, to: "2027-01" }, [...rates]), january);
   });
 });
