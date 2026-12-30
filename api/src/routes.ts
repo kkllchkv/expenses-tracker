@@ -1,6 +1,6 @@
 // Public API: one route definition and one handler per operation.
 import { createRoute, type OpenAPIHono, type z } from "@hono/zod-openapi";
-import { listCategories, mondayOf, monthRange, parseEntry, readImport, scheduleStatus, writeExport, type Currency, type NewExpense } from "../../core/src/index.ts";
+import { isBudgetMonth, listCategories, mondayOf, monthRange, parseEntry, readImport, scheduleStatus, writeExport, type Currency, type NewExpense } from "../../core/src/index.ts";
 import {
   deleteDay,
   deleteExpense,
@@ -161,8 +161,9 @@ const budgets = createRoute({
   method: "get",
   path: "/api/budgets",
   security,
+  request: { query: schemas.budgetQuery },
   responses: {
-    200: json(schemas.budgetList, "Budgets of the current month"),
+    200: json(schemas.budgetList, "Budgets of the month, the current one by default"),
     503: json(schemas.error, "No exchange rates"),
     ...failures,
   },
@@ -174,6 +175,7 @@ const putBudget = createRoute({
   security,
   request: {
     params: schemas.budgetParam,
+    query: schemas.budgetQuery,
     body: { required: true, content: { "application/json": { schema: schemas.budgetLimit } } },
   },
   responses: { 200: json(schemas.budget, "Saved"), ...notFound, ...failures },
@@ -183,7 +185,7 @@ const deleteBudget = createRoute({
   method: "delete",
   path: "/api/budgets/{category}",
   security,
-  request: { params: schemas.budgetParam },
+  request: { params: schemas.budgetParam, query: schemas.budgetQuery },
   responses: { 204: { description: "Removed" }, ...notFound, ...failures },
 });
 
@@ -375,8 +377,14 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
     return c.json(apiError("not_found", "No such category"), 404);
   });
 
+  // Null when the month cannot have budgets (REQ-BUDGET-004).
+  const budgetMonth = (c: AppContext, month = today(c).slice(0, 7)) => (isBudgetMonth(month, today(c)) ? month : null);
+  const wrongMonth = apiError("validation_error", "month: Only the current month and the 12 after it");
+
   app.openapi(budgets, async (c) => {
-    const loaded = await loadBudgets(c.env.DB, c.var.user, today(c), ratesFor(c));
+    const key = budgetMonth(c, c.req.valid("query").month);
+    if (!key) return c.json(wrongMonth, 422);
+    const loaded = await loadBudgets(c.env.DB, c.var.user, key, today(c), ratesFor(c));
     if (loaded.status === "rates_unavailable") return c.json(noRates, 503);
     const { month, items, rates } = loaded;
     return c.json({ month, items, rates }, 200);
@@ -384,12 +392,16 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
 
   app.openapi(putBudget, async (c) => {
     const { amount, currency = c.env.DEFAULT_CURRENCY || "VND" } = c.req.valid("json");
-    const saved = await saveBudget(c.env.DB, c.var.user, { category: c.req.valid("param").category, amount, currency });
+    const month = budgetMonth(c, c.req.valid("query").month);
+    if (!month) return c.json(wrongMonth, 422);
+    const saved = await saveBudget(c.env.DB, c.var.user, month, { category: c.req.valid("param").category, amount, currency });
     return saved ? c.json(saved, 200) : c.json(apiError("not_found", "No such category"), 404);
   });
 
   app.openapi(deleteBudget, async (c) => {
-    const removed = await removeBudget(c.env.DB, c.var.user, c.req.valid("param").category);
+    const month = budgetMonth(c, c.req.valid("query").month);
+    if (!month) return c.json(wrongMonth, 422);
+    const removed = await removeBudget(c.env.DB, c.var.user, month, c.req.valid("param").category);
     return removed ? c.body(null, 204) : c.json(apiError("not_found", "No such budget"), 404);
   });
 

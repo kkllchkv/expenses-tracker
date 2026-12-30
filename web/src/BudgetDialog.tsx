@@ -6,13 +6,16 @@ import { api } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 
 interface Props {
+  // The first month of the limit, and its name.
+  month: string;
+  title: string;
   // The budget to edit. Without it a new one is made for one of the scopes.
   budget?: Budget;
   scopes: { id: string; name: string }[];
   onClose: () => void;
 }
 
-export function BudgetDialog({ budget, scopes, onClose }: Props) {
+export function BudgetDialog({ month, title, budget, scopes, onClose }: Props) {
   const client = useQueryClient();
   const [category, setCategory] = useState(budget?.category ?? scopes[0]?.id ?? "");
   const [currency, setCurrency] = useState<Currency>(budget?.currency ?? "VND");
@@ -30,7 +33,7 @@ export function BudgetDialog({ budget, scopes, onClose }: Props) {
     event.preventDefault();
     const amount = readAmount(limit, currency);
     setWrong(amount === null);
-    if (amount !== null) save.mutate({ category, amount, currency });
+    if (amount !== null) save.mutate({ month, category, amount, currency });
   };
 
   return (
@@ -66,6 +69,7 @@ export function BudgetDialog({ budget, scopes, onClose }: Props) {
             {CURRENCY_CODES.map((code) => <option key={code}>{code}</option>)}
           </select>
         </label>
+        <p className="text-sm text-muted">Works from {title} until the next change.</p>
         {save.error && <p className="error" role="alert">{save.error.message}</p>}
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" className="pill" onClick={onClose}>Cancel</button>

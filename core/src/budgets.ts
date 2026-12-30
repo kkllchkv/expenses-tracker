@@ -1,4 +1,4 @@
-// Monthly budgets: how much is spent and what it means (REQ-BUDGET-002, REQ-BUDGET-003).
+// Monthly budgets: how much is spent and what it means (REQ-BUDGET-002, REQ-BUDGET-003, REQ-BUDGET-004).
 import type { Currency } from "./currencies.ts";
 import { conversionFactor, type Rates } from "./report.ts";
 
@@ -6,6 +6,20 @@ import { conversionFactor, type Rates } from "./report.ts";
 export const TOTAL = "total";
 
 const WARNING_PERCENT = 80;
+
+// How many months after the current one can be planned.
+const MONTHS_AHEAD = 12;
+
+// "2026-12" and 1 give "2027-01".
+export function shiftMonth(month: string, by: number): string {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7);
+}
+
+export function isBudgetMonth(month: string, today: string): boolean {
+  const current = today.slice(0, 7);
+  return month >= current && month <= shiftMonth(current, MONTHS_AHEAD);
+}
 
 export interface Budget {
   category: string;

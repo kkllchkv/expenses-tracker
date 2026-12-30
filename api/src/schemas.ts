@@ -100,6 +100,9 @@ export const budgetList = z
   .openapi("BudgetList");
 export const budgetParam = z.object({ category: z.string() });
 
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional().openapi({ example: "2026-12" });
+export const budgetQuery = z.object({ month });
+
 const scheduleFields = z.strictObject({
   name: z.string().trim().min(1).max(100).openapi({ example: "Rent" }),
   category: categoryId,
@@ -162,6 +165,6 @@ export const listQuery = z.object({
 export const dayQuery = z.object({ date: day.optional(), currency: currency.optional() });
 export const weekQuery = z.object({ currency: currency.optional() });
 export const monthQuery = z.object({
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional().openapi({ example: "2026-12" }),
+  month,
   currency: currency.optional(),
 });

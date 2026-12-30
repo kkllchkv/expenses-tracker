@@ -103,6 +103,9 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
   `warning` and `exceeded` are also named in words: "Near the limit", "Over budget".
 - "Set budget" opens a window: what it is for (only what has no budget yet), monthly limit, currency.
 - "Edit" opens the same window for one budget. Deleting asks for confirmation.
+- Buttons "Previous month" and "Next month" around the name of the month open the following 12 months
+  (REQ-BUDGET-004). The page opens with the current month. "Set budget", "Edit" and "Delete" work for the month on
+  the screen; both windows name it and say that the change holds for later months too.
 - Without budgets the page says "No budgets yet".
 
 ## REQ-UI-010: Scheduled

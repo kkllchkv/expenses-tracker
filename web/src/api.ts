@@ -112,10 +112,11 @@ export const api = {
   remove: (id: number) => request<void>(`/expenses/${id}`, { method: "DELETE" }),
   change: (id: number, changes: object) =>
     request<Expense>(`/expenses/${id}`, { method: "PATCH", body: JSON.stringify(changes) }),
-  budgets: () => request<{ month: string; items: BudgetItem[]; rates: Rate[] }>("/budgets"),
-  saveBudget: ({ category, ...limit }: Budget) =>
-    request<Budget>(`/budgets/${category}`, { method: "PUT", body: JSON.stringify(limit) }),
-  removeBudget: (category: string) => request<void>(`/budgets/${category}`, { method: "DELETE" }),
+  budgets: (month: string) => request<{ month: string; items: BudgetItem[]; rates: Rate[] }>(`/budgets${query({ month })}`),
+  saveBudget: ({ category, month, ...limit }: Budget & { month: string }) =>
+    request<Budget>(`/budgets/${category}${query({ month })}`, { method: "PUT", body: JSON.stringify(limit) }),
+  removeBudget: ({ category, month }: { category: string; month: string }) =>
+    request<void>(`/budgets/${category}${query({ month })}`, { method: "DELETE" }),
   schedules: () => request<{ items: Schedule[] }>("/schedules"),
   addSchedule: (fields: object) => request<Schedule>("/schedules", { method: "POST", body: JSON.stringify(fields) }),
   changeSchedule: (id: number, changes: object) =>

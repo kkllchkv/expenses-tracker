@@ -102,12 +102,14 @@ are ignored.
 
 ## REQ-API-008: Budgets
 
-- `GET /api/budgets` returns the current `month`, `items` with `category`, `amount`, `currency`, `spent`,
+- `GET /api/budgets?month=YYYY-MM` (default current month) returns the `month`, `items` with `category`, `amount`, `currency`, `spent`,
   `remaining`, `percent`, `status`, and the `rates` used. `total` comes first, then the order of
   REQ-CATEGORY-001.
 - `PUT /api/budgets/{category}` with `amount` and optional `currency` creates or replaces a budget (200).
   An unknown category, `other` included, gives 404.
-- `DELETE /api/budgets/{category}` removes it (204), 404 if there is none.
+- `DELETE /api/budgets/{category}?month=YYYY-MM` removes it from the month on (204), 404 if the month has none.
+- `PUT` takes the same `month` in the address. In all three it is the current month by default, and a month outside of
+  REQ-BUDGET-004 gives 422.
 
 ## REQ-API-009: Scheduled payments
 

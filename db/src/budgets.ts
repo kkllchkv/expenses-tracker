@@ -17,21 +17,42 @@ export type LoadedBudgets =
   | { status: "ok"; month: string; items: (Budget & BudgetState)[]; rates: { from: Currency; to: Currency; rate: number }[] }
   | { status: "rates_unavailable" };
 
-// Null when nothing can be limited under this id.
-export async function saveBudget(db: Database, user: number, budget: Budget): Promise<Budget | null> {
+// Works from the month until the next saved one. Null when nothing can be limited under this id.
+export async function saveBudget(db: Database, user: number, month: string, budget: Budget): Promise<Budget | null> {
   const { category, amount, currency } = budget;
   if (category !== TOTAL && !(await isAvailable(db, user, category))) return null;
   return db
     .prepare(
-      "INSERT INTO budgets (user_id, category, amount, currency) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, category) DO UPDATE SET amount = excluded.amount, currency = excluded.currency RETURNING category, amount, currency",
+      "INSERT INTO budgets (user_id, category, month, amount, currency) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, category, month) DO UPDATE SET amount = excluded.amount, currency = excluded.currency RETURNING category, amount, currency",
     )
-    .bind(user, category, amount, currency)
+    .bind(user, category, month, amount, currency)
     .first();
 }
 
-export async function removeBudget(db: Database, user: number, category: string): Promise<boolean> {
-  const { meta } = await db.prepare("DELETE FROM budgets WHERE user_id = ? AND category = ?").bind(user, category).run();
-  return meta.changes > 0;
+// The limits that work in the month: of every category the latest row that is not after it.
+async function budgetsOf(db: Database, user: number, month: string): Promise<Budget[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT category, amount, currency FROM budgets AS own WHERE user_id = ? AND amount IS NOT NULL AND month = (SELECT MAX(month) FROM budgets WHERE user_id = own.user_id AND category = own.category AND month <= ?)",
+    )
+    .bind(user, month)
+    .all();
+  return results;
+}
+
+// Removes the budget from the month on. False when the month has none.
+export async function removeBudget(db: Database, user: number, month: string, category: string): Promise<boolean> {
+  if (!(await budgetsOf(db, user, month)).some((budget) => budget.category === category)) return false;
+  await db.batch([
+    db.prepare("DELETE FROM budgets WHERE user_id = ? AND category = ? AND month >= ?").bind(user, category, month),
+    // An earlier limit would come back without a row that ends it.
+    db
+      .prepare(
+        "INSERT INTO budgets (user_id, category, month, amount, currency) SELECT user_id, category, ?, NULL, currency FROM budgets WHERE user_id = ? AND category = ? AND month < ? ORDER BY month DESC LIMIT 1",
+      )
+      .bind(month, user, category, month),
+  ]);
+  return true;
 }
 
 // For the test environment only.
@@ -39,11 +60,10 @@ export async function deleteAllBudgets(db: Database): Promise<void> {
   await db.prepare("DELETE FROM budgets").run();
 }
 
-// Budgets of the month that contains "today", "total" first.
-export async function loadBudgets(db: Database, user: number, today: string, fetchRates: FetchRates): Promise<LoadedBudgets> {
-  const month = monthRange(today.slice(0, 7), today)!;
-  const { results } = await db.prepare("SELECT category, amount, currency FROM budgets WHERE user_id = ?").bind(user).all();
-  const saved: Budget[] = results;
+// "total" first.
+export async function loadBudgets(db: Database, user: number, key: string, today: string, fetchRates: FetchRates): Promise<LoadedBudgets> {
+  const month = monthRange(key, today)!;
+  const saved = await budgetsOf(db, user, month.key);
   const order = [TOTAL, ...listCategories(await customCategories(db, user)).map((category) => category.id)];
   const budgets = order.flatMap((id) => saved.filter((budget) => budget.category === id));
   if (!budgets.length) return { status: "ok", month: month.key, items: [], rates: [] };

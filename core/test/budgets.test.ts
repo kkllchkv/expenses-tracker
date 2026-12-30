@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { budgetState, sumIn } from "../src/budgets.ts";
+import { budgetState, isBudgetMonth, shiftMonth, sumIn } from "../src/budgets.ts";
 
 describe("REQ-BUDGET-003 status", () => {
   const cases: [number, number, string, number][] = [
@@ -29,4 +29,17 @@ describe("REQ-BUDGET-002 spending", () => {
   });
 
   it("is zero without records", () => assert.equal(sumIn([], "VND", {}), 0));
+});
+
+describe("REQ-BUDGET-004 months", () => {
+  it("moves over the end of a year", () => {
+    assert.equal(shiftMonth("2026-12", 1), "2027-01");
+    assert.equal(shiftMonth("2027-01", -1), "2026-12");
+    assert.equal(shiftMonth("2026-12", 12), "2027-12");
+  });
+
+  it("allows the current month and 12 after it", () => {
+    const allowed = ["2026-11", "2026-12", "2027-01", "2027-12", "2028-01"].map((month) => isBudgetMonth(month, "2026-12-31"));
+    assert.deepEqual(allowed, [false, true, true, true, false]);
+  });
 });

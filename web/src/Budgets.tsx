@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { NavLink } from "react-router";
-import { TOTAL } from "../../core/src/index.ts";
+import { isBudgetMonth, shiftMonth, TOTAL } from "../../core/src/index.ts";
 import { api, type BudgetItem } from "./api.ts";
 import { BudgetDialog } from "./BudgetDialog.tsx";
 import { Confirm } from "./Dialog.tsx";
@@ -16,8 +16,13 @@ const STATUS = {
   exceeded: { text: "Over budget", color: "text-danger", bar: "bg-danger" },
 };
 
-// The day is in the key: a new month starts from zero.
-const useBudgets = () => useQuery({ queryKey: ["budgets", today()], queryFn: api.budgets });
+const currentMonth = () => today().slice(0, 7);
+
+// The day is in the key: the rates are of today.
+const useBudgets = (month: string) => useQuery({ queryKey: ["budgets", month, today()], queryFn: () => api.budgets(month) });
+
+const monthTitle = (month: string) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
 
 function useScopes() {
   const { items, nameOf } = useCategories();
@@ -30,7 +35,11 @@ function useScopes() {
 export function Budgets() {
   const client = useQueryClient();
   const { scopes, scopeName } = useScopes();
-  const budgets = useBudgets();
+  const [chosen, setChosen] = useState(currentMonth);
+  // The page may stay open until the next month.
+  const month = isBudgetMonth(chosen, today()) ? chosen : currentMonth();
+  const title = monthTitle(month);
+  const budgets = useBudgets(month);
   const [editing, setEditing] = useState<BudgetItem | "new" | null>(null);
   const [deleting, setDeleting] = useState<BudgetItem | null>(null);
   const remove = useMutation({
@@ -45,9 +54,11 @@ export function Budgets() {
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-muted">
-          {new Date(`${today()}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })}
-        </p>
+        <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Month">
+          <MonthButton name="Previous month" sign="‹" to={shiftMonth(month, -1)} onChoose={setChosen} />
+          <p className="text-center text-muted sm:min-w-36" aria-live="polite" data-testid="budget-month">{title}</p>
+          <MonthButton name="Next month" sign="›" to={shiftMonth(month, 1)} onChoose={setChosen} />
+        </div>
         {budgets.data && free.length > 0 && <button className="button" onClick={() => setEditing("new")}>Set budget</button>}
       </div>
       {error && <p className="error mb-4" role="alert">{error.message}</p>}
@@ -78,6 +89,8 @@ export function Budgets() {
 
       {editing && (
         <BudgetDialog
+          month={month}
+          title={title}
           budget={editing === "new" ? undefined : editing}
           scopes={editing === "new" ? free : scopes}
           onClose={() => setEditing(null)}
@@ -86,15 +99,28 @@ export function Budgets() {
       {deleting && (
         <Confirm
           title="Delete budget"
-          message={`${scopeName(deleting.category)}, ${formatAmount(deleting.amount, deleting.currency)} a month. Your records stay.`}
+          message={`${scopeName(deleting.category)}, ${formatAmount(deleting.amount, deleting.currency)} a month. Removed from ${title} on, later months too. Your records stay.`}
           onClose={() => setDeleting(null)}
           onConfirm={() => {
-            remove.mutate(deleting.category);
+            remove.mutate({ category: deleting.category, month });
             setDeleting(null);
           }}
         />
       )}
     </div>
+  );
+}
+
+function MonthButton(props: { name: string; sign: string; to: string; onChoose: (month: string) => void }) {
+  return (
+    <button
+      className="pill !px-3 disabled:cursor-default disabled:opacity-40"
+      aria-label={props.name}
+      disabled={!isBudgetMonth(props.to, today())}
+      onClick={() => props.onChoose(props.to)}
+    >
+      {props.sign}
+    </button>
   );
 }
 
@@ -130,7 +156,7 @@ function BudgetCard(props: { item: BudgetItem; name: string; onEdit: () => void;
 // For Home. Silent when everything is fine or the budgets cannot be loaded: Budgets shows the error.
 export function BudgetNotice() {
   const { scopeName } = useScopes();
-  const alarming = (useBudgets().data?.items ?? []).filter((item) => item.status !== "ok");
+  const alarming = (useBudgets(currentMonth()).data?.items ?? []).filter((item) => item.status !== "ok");
   if (!alarming.length) return null;
   return (
     <NavLink to="/budgets" className="card mb-4 block !py-3" data-testid="budget-notice">

@@ -437,6 +437,71 @@ describe("REQ-API-008 budgets", () => {
     for (const category of ["other", "nope"]) assert.equal((await save(category, { amount: 1 })).status, 404);
   });
 
+  describe("REQ-BUDGET-004 following months", () => {
+    const JANUARY = { "X-Test-Now": "2027-01-10T12:00:00+07:00" };
+    const put = (month: string, amount: number, category = "total") => save(`${category}?month=${month}`, { amount });
+    const drop = async (month: string, category = "total") => (await call("DELETE", `/api/budgets/${category}?month=${month}`)).status;
+    const limit = async (month: string, headers = {}) =>
+      (await call("GET", `/api/budgets?month=${month}`, { headers })).body.items.map((item: any) => item.amount)[0] ?? null;
+    const limits = async (...months: string[]) => Promise.all(months.map((month) => limit(month)));
+
+    it("holds from its month until the next change", async () => {
+      await save("total", { amount: 13 });
+      assert.equal((await put("2027-01", 15)).status, 200);
+      await put("2027-03", 12);
+      assert.deepEqual(await limits("2026-12", "2027-01", "2027-02", "2027-03", "2027-12"), [13, 15, 15, 12, 12]);
+      assert.equal((await list()).items[0].amount, 13);
+      assert.equal((await list(JANUARY)).items[0].amount, 15);
+      // A change of the current month does not touch the plans.
+      await save("total", { amount: 14 });
+      await put("2027-01", 16);
+      assert.deepEqual(await limits("2026-12", "2027-01", "2027-02", "2027-03"), [14, 16, 16, 12]);
+    });
+
+    it("counts the spending of its own month", async () => {
+      await seed({ category: "drinks", amount: 40, day: "2026-12-05" });
+      await seed({ category: "drinks", amount: 7, day: "2027-01-05" });
+      await put("2027-01", 100, "drinks");
+      assert.deepEqual((await list()).items, []);
+      const january = (await call("GET", "/api/budgets?month=2027-01")).body;
+      assert.equal(january.month, "2027-01");
+      assert.deepEqual(january.items.map((item: any) => [item.category, item.spent]), [["drinks", 7]]);
+    });
+
+    it("removes from a month on, later plans included", async () => {
+      await save("total", { amount: 13 });
+      await put("2027-03", 12);
+      assert.equal(await drop("2027-02"), 204);
+      assert.deepEqual(await limits("2026-12", "2027-01", "2027-02", "2027-03"), [13, 13, null, null]);
+      assert.equal(await drop("2027-02"), 404);
+      await put("2027-03", 9);
+      assert.deepEqual(await limits("2027-01", "2027-02", "2027-03"), [13, null, 9]);
+      assert.equal(await drop("2026-12"), 204);
+      assert.deepEqual(await limits("2026-12", "2027-01", "2027-03"), [null, null, null]);
+    });
+
+    it("rejects past, too distant and wrong months", async () => {
+      await save("total", { amount: 13 });
+      for (const month of ["2026-11", "2028-01", "2026-13", "x"]) {
+        assert.equal((await put(month, 1)).status, 422, month);
+        assert.equal(await drop(month), 422, month);
+        assert.equal((await call("GET", `/api/budgets?month=${month}`)).status, 422, month);
+      }
+    });
+
+    it("keeps the plans of accounts and categories apart", async () => {
+      await put("2027-01", 5, "drinks");
+      await put("2027-01", 6, "home");
+      assert.equal(await drop("2027-01", "drinks"), 204);
+      assert.equal(await limit("2027-01"), 6);
+      await call("POST", "/api/auth/register", { token: null, body: { email: "z@example.com", password: "long password" } });
+      const { token } = (await call("POST", "/api/auth/login", { token: null, body: { email: "z@example.com", password: "long password" } })).body;
+      assert.equal((await call("DELETE", "/api/budgets/home?month=2027-01", { token })).status, 404);
+      await call("PUT", "/api/budgets/home?month=2027-01", { token, body: { amount: 1 } });
+      assert.equal(await limit("2027-01"), 6);
+    });
+  });
+
   it("goes away with its own category and with the test reset", async () => {
     await call("POST", "/api/categories", { body: { name: "Cat" } });
     await save("custom-1", { amount: 5 });

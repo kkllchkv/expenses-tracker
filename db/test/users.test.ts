@@ -18,7 +18,7 @@ it("REQ-ACCOUNT-004 the migration gives everything saved before to the owner", a
   assert.deepEqual((await listExpenses(db, OWNER, { limit: 9 })).map((row) => [row.id, row.category]), [[1, "custom-3"]]);
   assert.deepEqual(await customCategories(db, OWNER), [{ id: "custom-3", name: "Cat" }]);
   assert.equal((await listSchedules(db, OWNER))[0]!.name, "Rent");
-  assert.deepEqual(await db.prepare("SELECT * FROM budgets").first(), { user_id: 1, category: "total", amount: 7, currency: "VND" });
+  assert.deepEqual(await db.prepare("SELECT * FROM budgets").first(), { user_id: 1, category: "total", month: "2000-01", amount: 7, currency: "VND" });
   // A worker that is not deployed yet does not know about accounts.
   await db.prepare("INSERT INTO expenses (day, amount, category) VALUES ('2026-12-28', 6, 'home')").run();
   assert.equal((await listExpenses(db, OWNER, { limit: 9 })).length, 2);
