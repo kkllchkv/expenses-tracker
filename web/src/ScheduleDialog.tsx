@@ -20,7 +20,7 @@ export function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onC
   const save = useMutation({
     mutationFn: (fields: object) => (schedule ? api.changeSchedule(schedule.id, fields) : api.addSchedule(fields)),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["schedules"] });
+      await client.invalidateQueries();
       onClose();
     },
   });

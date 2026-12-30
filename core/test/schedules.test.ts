@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { daysUntil, nextAfter, scheduleStatus, type Every } from "../src/schedules.ts";
+import { daysUntil, duesUntil, nextAfter, scheduleStatus, type Every } from "../src/schedules.ts";
 
 describe("REQ-SCHEDULE-002 days", () => {
   const series = (start: string, every: Every, count: number) => {
@@ -34,4 +34,16 @@ describe("REQ-SCHEDULE-004 status", () => {
       assert.equal(daysUntil(next, "2026-12-29"), days);
     });
   }
+});
+
+describe("REQ-BUDGET-005 days of planned payments", () => {
+  const dues = (start: string, every: Every, next: string, to: string) => duesUntil({ start, every, next }, to);
+
+  it("starts with the next payment and includes the last day", () => {
+    assert.deepEqual(dues("2026-12-01", "week", "2026-12-15", "2026-12-29"), ["2026-12-15", "2026-12-22", "2026-12-29"]);
+    assert.deepEqual(dues("2026-10-31", "month", "2026-11-30", "2027-02-28"), ["2026-11-30", "2026-12-31", "2027-01-31", "2027-02-28"]);
+    assert.deepEqual(dues("2026-12-31", "year", "2026-12-31", "2026-12-31"), ["2026-12-31"]);
+  });
+
+  it("is empty when the next payment is later", () => assert.deepEqual(dues("2026-12-31", "month", "2027-01-31", "2027-01-30"), []));
 });

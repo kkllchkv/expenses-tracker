@@ -1,4 +1,4 @@
-import { nextAfter, type ScheduleFields } from "../../core/src/index.ts";
+import { duesUntil, nextAfter, type Currency, type ScheduleFields } from "../../core/src/index.ts";
 import { EXPENSE_COLUMNS, type Database, type ExpenseRow } from "./expenses.ts";
 
 export interface ScheduleRow extends ScheduleFields {
@@ -14,6 +14,26 @@ const COLUMNS = "id, name, category, amount, currency, every, next";
 export async function listSchedules(db: Database, user: number): Promise<ScheduleRow[]> {
   const { results } = await db.prepare(`SELECT ${COLUMNS} FROM schedules WHERE user_id = ? ORDER BY next, id`).bind(user).all();
   return results;
+}
+
+export interface PlannedPayment {
+  name: string;
+  category: string;
+  due: string;
+  amount: number;
+  currency: Currency;
+}
+
+// Every payment up to the day that is not paid yet, by day. Overdue ones are included.
+export async function plannedPayments(db: Database, user: number, to: string): Promise<PlannedPayment[]> {
+  const { results } = await db
+    .prepare(`SELECT ${COLUMNS}, start FROM schedules WHERE user_id = ? AND next <= ? ORDER BY id`)
+    .bind(user, to)
+    .all();
+  const rows: (ScheduleRow & { start: string })[] = results;
+  return rows
+    .flatMap((row) => duesUntil(row, to).map((due) => ({ name: row.name, category: row.category, due, amount: row.amount, currency: row.currency })))
+    .sort((a, b) => a.due.localeCompare(b.due));
 }
 
 export async function addSchedule(db: Database, user: number, fields: ScheduleFields): Promise<ScheduleRow> {

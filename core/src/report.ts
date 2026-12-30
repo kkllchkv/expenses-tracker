@@ -23,7 +23,7 @@ export function countDays(from: string, until: string): number {
   return (Date.parse(until) - Date.parse(from)) / 86_400_000 + 1;
 }
 
-export function currenciesToConvert(rows: CategorySum[], target: Currency): Currency[] {
+export function currenciesToConvert(rows: { currency: Currency }[], target: Currency): Currency[] {
   return [...new Set(rows.map((row) => row.currency))].filter((currency) => currency !== target);
 }
 

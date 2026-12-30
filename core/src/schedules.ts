@@ -39,6 +39,13 @@ export function nextAfter(start: string, every: Every, day: string): string {
   return occurrence(start, every, index);
 }
 
+// Days of the payments from the next one to the given day, both included.
+export function duesUntil({ start, every, next }: { start: string; every: Every; next: string }, to: string): string[] {
+  const days: string[] = [];
+  for (let index = 0; occurrence(start, every, index) <= to; index += 1) days.push(occurrence(start, every, index));
+  return days.filter((day) => day >= next);
+}
+
 export const daysUntil = (day: string, today: string): number =>
   Math.round((dateOf(day).getTime() - dateOf(today).getTime()) / 86_400_000);
 

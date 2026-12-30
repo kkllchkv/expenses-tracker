@@ -90,9 +90,11 @@ export const budgetList = z
     items: z.array(
       savedBudget.extend({
         spent: z.number().int(),
+        planned: z.number().int(),
         remaining: z.number().int(),
         percent: z.number().int(),
-        status: z.enum(["ok", "warning", "exceeded"]),
+        status: z.enum(["ok", "warning", "short", "exceeded"]),
+        payments: z.array(z.strictObject({ name: z.string(), due: z.string(), amount, currency })),
       }),
     ),
     rates: z.array(z.strictObject({ from: currency, to: currency, rate: z.number() })),

@@ -16,7 +16,25 @@ describe("REQ-BUDGET-003 status", () => {
   ];
   for (const [spent, limit, status, percent] of cases) {
     it(`${spent} of ${limit} is ${status}, ${percent}%`, () => {
-      assert.deepEqual(budgetState(spent, limit), { spent, remaining: limit - spent, percent, status });
+      assert.deepEqual(budgetState(spent, limit, 0), { spent, planned: 0, remaining: limit - spent, percent, status });
+    });
+  }
+});
+
+describe("REQ-BUDGET-005 planned payments in the status", () => {
+  const cases: [number, number, string, number, number][] = [
+    // spent, planned, status, percent, remaining; the limit is 1000
+    [0, 799, "ok", 79, 201],
+    [500, 300, "warning", 80, 200],
+    [500, 500, "warning", 100, 0],
+    [500, 501, "short", 100, -1],
+    [1000, 1, "short", 100, -1],
+    [1001, 0, "exceeded", 100, -1],
+    [1001, 500, "exceeded", 150, -501],
+  ];
+  for (const [spent, planned, status, percent, remaining] of cases) {
+    it(`${spent} spent and ${planned} planned is ${status}`, () => {
+      assert.deepEqual(budgetState(spent, 1000, planned), { spent, planned, remaining, percent, status });
     });
   }
 });

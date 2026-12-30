@@ -55,7 +55,7 @@ export interface Session {
 }
 
 export type Schedule = ScheduleFields & { id: number; status: ScheduleStatus };
-export type BudgetItem = Budget & BudgetState;
+export type BudgetItem = Budget & BudgetState & { payments: { name: string; due: string; amount: number; currency: Currency }[] };
 export type OwnedCategory = Category & { custom: boolean };
 
 export interface Report {

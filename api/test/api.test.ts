@@ -390,8 +390,8 @@ describe("REQ-API-008 budgets", () => {
     assert.deepEqual(await list(), {
       month: "2026-12",
       items: [
-        { category: "total", amount: 900, currency: "VND", spent: 950, remaining: -50, percent: 105, status: "exceeded" },
-        { category: "drinks", amount: 1000, currency: "VND", spent: 900, remaining: 100, percent: 90, status: "warning" },
+        { category: "total", amount: 900, currency: "VND", spent: 950, planned: 0, remaining: -50, percent: 105, status: "exceeded", payments: [] },
+        { category: "drinks", amount: 1000, currency: "VND", spent: 900, planned: 0, remaining: 100, percent: 90, status: "warning", payments: [] },
       ],
       rates: [],
     });
@@ -499,6 +499,62 @@ describe("REQ-API-008 budgets", () => {
       assert.equal((await call("DELETE", "/api/budgets/home?month=2027-01", { token })).status, 404);
       await call("PUT", "/api/budgets/home?month=2027-01", { token, body: { amount: 1 } });
       assert.equal(await limit("2027-01"), 6);
+    });
+  });
+
+  describe("REQ-BUDGET-005 planned payments", () => {
+    const plan = (body: object) =>
+      call("POST", "/api/schedules", { body: { name: "Rent", category: "home", amount: 1000, every: "month", next: "2026-12-31", ...body } });
+    const planned = async (month = "2026-12", headers = {}) =>
+      (await call("GET", `/api/budgets?month=${month}`, { headers })).body.items.map((item: any) => [item.category, item.spent, item.planned]);
+
+    it("counts in the total and in its category, in the currency of each", async () => {
+      await save("total", { amount: 1_000_000 });
+      await save("home", { amount: 100_000, currency: "RUB" });
+      await save("drinks", { amount: 100 });
+      await plan({ amount: 31_500 }); // 100 RUB
+      await plan({ name: "Hosting", amount: 5_000, currency: "RUB" }); // 50 RUB, 15 750 VND
+      const { items } = await list();
+      assert.deepEqual(items.map((item: any) => [item.category, item.planned]), [["total", 47_250], ["drinks", 0], ["home", 15_000]]);
+      assert.equal(items[0].remaining, 952_750);
+      assert.deepEqual(items[0].payments, [
+        { name: "Rent", due: "2026-12-31", amount: 31_500, currency: "VND" },
+        { name: "Hosting", due: "2026-12-31", amount: 5_000, currency: "RUB" },
+      ]);
+      assert.equal((await call("GET", "/api/budgets", { headers: { "X-Test-Rates": "down" } })).status, 503);
+    });
+
+    it("needs no rates for a payment that no budget counts", async () => {
+      await save("drinks", { amount: 100 });
+      await plan({ currency: "USD" });
+      assert.deepEqual(await planned("2026-12", { "X-Test-Rates": "down" }), [["drinks", 0, 0]]);
+    });
+
+    it("moves into the spending when paid and leaves when skipped", async () => {
+      await save("total", { amount: 5000 });
+      await plan({});
+      await plan({ name: "Gym", amount: 200 });
+      assert.deepEqual(await planned(), [["total", 0, 1200]]);
+      await call("POST", "/api/schedules/1/pay", { body: { due: "2026-12-31" } });
+      assert.deepEqual(await planned(), [["total", 1000, 200]]);
+      await call("POST", "/api/schedules/2/skip", { body: { due: "2026-12-31" } });
+      assert.deepEqual(await planned(), [["total", 1000, 0]]);
+      assert.deepEqual(await planned("2027-01"), [["total", 0, 1200]]);
+    });
+
+    it("puts overdue payments into the current month only", async () => {
+      await save("total", { amount: 5000 });
+      await plan({ next: "2026-10-31" });
+      assert.deepEqual(await planned(), [["total", 0, 3000]]);
+      assert.deepEqual(await planned("2027-01"), [["total", 0, 1000]]);
+    });
+
+    it("counts every repetition in its month", async () => {
+      await save("total", { amount: 5000 });
+      await plan({ every: "week", next: "2026-12-29", amount: 10 });
+      await plan({ every: "year", next: "2027-02-01", amount: 500 });
+      assert.deepEqual(await Promise.all(["2026-12", "2027-01", "2027-02"].map((month) => planned(month))),
+        [[["total", 0, 10]], [["total", 0, 40]], [["total", 0, 540]]]);
     });
   });
 

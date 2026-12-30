@@ -6,13 +6,14 @@ import { api, type BudgetItem } from "./api.ts";
 import { BudgetDialog } from "./BudgetDialog.tsx";
 import { Confirm } from "./Dialog.tsx";
 import { EditIcon } from "./EditIcon.tsx";
-import { formatAmount } from "./logic.ts";
+import { convert, formatAmount, shortDay, type Rate } from "./logic.ts";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
 
 const STATUS = {
   ok: { text: "", color: "text-muted", bar: "bg-accent" },
   warning: { text: "Near the limit", color: "text-warning", bar: "bg-warning" },
+  short: { text: "Planned payments do not fit", color: "text-warning", bar: "bg-warning" },
   exceeded: { text: "Over budget", color: "text-danger", bar: "bg-danger" },
 };
 
@@ -75,6 +76,7 @@ export function Budgets() {
           <BudgetCard
             key={item.category}
             item={item}
+            rates={budgets.data!.rates}
             name={scopeName(item.category)}
             onEdit={() => setEditing(item)}
             onDelete={() => setDeleting(item)}
@@ -124,8 +126,10 @@ function MonthButton(props: { name: string; sign: string; to: string; onChoose: 
   );
 }
 
-function BudgetCard(props: { item: BudgetItem; name: string; onEdit: () => void; onDelete: () => void }) {
-  const { item, name } = props;
+function BudgetCard(props: { item: BudgetItem; rates: Rate[]; name: string; onEdit: () => void; onDelete: () => void }) {
+  const { item, rates, name } = props;
+  const [open, setOpen] = useState(false);
+  const width = (value: number) => `${Math.min((value * 100) / item.amount, 100)}%`;
   const { text, color, bar } = STATUS[item.status];
   const money = (value: number) => formatAmount(value, item.currency);
   return (
@@ -135,20 +139,43 @@ function BudgetCard(props: { item: BudgetItem; name: string; onEdit: () => void;
         <button className="pill" aria-label={`Edit budget ${name}`} onClick={props.onEdit}><EditIcon /></button>
         <button className="pill" aria-label={`Delete budget ${name}`} onClick={props.onDelete}>✕</button>
       </div>
-      <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3">
+      <p className="mt-2 flex items-baseline justify-between gap-x-3">
         <span>
           <span className="text-xl font-bold" data-testid="budget-spent">{money(item.spent)}</span>
-          <span className="text-muted"> of {money(item.amount)}</span>
+          {item.planned > 0 && <> <span className="whitespace-nowrap" data-testid="budget-planned">+ {money(item.planned)} planned</span></>}
+          {" "}<span className="whitespace-nowrap text-muted">of {money(item.amount)}</span>
         </span>
-        <span className="text-muted" data-testid="budget-percent">{item.percent}%</span>
+        <span className="shrink-0 text-muted" data-testid="budget-percent">{item.percent}%</span>
       </p>
-      <div className="my-2 h-2 overflow-hidden rounded-full bg-field" aria-hidden="true">
-        <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.min(item.percent, 100)}%` }} />
+      <div className="my-2 flex h-2 overflow-hidden rounded-full bg-field" aria-hidden="true">
+        <div className={`h-full shrink-0 ${bar}`} style={{ width: width(item.spent) }} />
+        <div className={`h-full opacity-45 ${bar}`} style={{ width: width(item.planned) }} />
       </div>
       <p className={`text-sm ${color}`} data-testid="budget-status">
         {text && `${text}: `}
         {item.remaining >= 0 ? `${money(item.remaining)} left` : `${money(-item.remaining)} over`}
       </p>
+      {item.payments.length > 0 && (
+        <button className="mt-2 cursor-pointer text-sm font-semibold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="text-muted" aria-hidden="true">{open ? "▾" : "▸"}</span> Planned payments: {item.payments.length}
+        </button>
+      )}
+      {open && item.payments.length > 0 && (
+        <ul className="mt-1 divide-y divide-line text-sm">
+          {item.payments.map((payment, index) => (
+            <li key={index} className="flex justify-between gap-3 py-2" data-testid="budget-payment">
+              <span className="min-w-0">
+                <span className="block truncate">{payment.name}</span>
+                <span className="text-muted">{shortDay(payment.due)}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block">{money(convert(payment.amount, payment.currency, item.currency, rates) ?? 0)}</span>
+                {payment.currency !== item.currency && <span className="text-muted">{formatAmount(payment.amount, payment.currency)}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }

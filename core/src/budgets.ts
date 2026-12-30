@@ -1,4 +1,4 @@
-// Monthly budgets: how much is spent and what it means (REQ-BUDGET-002, REQ-BUDGET-003, REQ-BUDGET-004).
+// Monthly budgets: how much is spent and what it means (REQ-BUDGET-002 to REQ-BUDGET-005).
 import type { Currency } from "./currencies.ts";
 import { conversionFactor, type Rates } from "./report.ts";
 
@@ -29,9 +29,11 @@ export interface Budget {
 
 export interface BudgetState {
   spent: number;
+  // Scheduled payments that are not paid yet.
+  planned: number;
   remaining: number;
   percent: number;
-  status: "ok" | "warning" | "exceeded";
+  status: "ok" | "warning" | "short" | "exceeded";
 }
 
 // Rounded once, after adding up. Every needed rate has to be there.
@@ -39,13 +41,15 @@ export function sumIn(rows: { currency: Currency; total: number }[], target: Cur
   return Math.round(rows.reduce((sum, row) => sum + row.total * conversionFactor(row.currency, target, rates), 0));
 }
 
-export function budgetState(spent: number, limit: number): BudgetState {
+export function budgetState(spent: number, limit: number, planned: number): BudgetState {
+  const used = spent + planned;
   // Compared as integers: a rounded percent would move the borders.
-  const near = spent * 100 >= limit * WARNING_PERCENT;
+  const near = used * 100 >= limit * WARNING_PERCENT;
   return {
     spent,
-    remaining: limit - spent,
-    percent: Math.floor((spent * 100) / limit),
-    status: spent > limit ? "exceeded" : near ? "warning" : "ok",
+    planned,
+    remaining: limit - used,
+    percent: Math.floor((used * 100) / limit),
+    status: spent > limit ? "exceeded" : used > limit ? "short" : near ? "warning" : "ok",
   };
 }

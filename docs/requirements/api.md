@@ -103,7 +103,8 @@ are ignored.
 ## REQ-API-008: Budgets
 
 - `GET /api/budgets?month=YYYY-MM` (default current month) returns the `month`, `items` with `category`, `amount`, `currency`, `spent`,
-  `remaining`, `percent`, `status`, and the `rates` used. `total` comes first, then the order of
+  `planned`, `remaining`, `percent`, `status`, `payments`, and the `rates` used. `payments` are the ones behind
+  `planned`, by day: `name`, `due`, `amount` and `currency` as they are saved. `total` comes first, then the order of
   REQ-CATEGORY-001.
 - `PUT /api/budgets/{category}` with `amount` and optional `currency` creates or replaces a budget (200).
   An unknown category, `other` included, gives 404.

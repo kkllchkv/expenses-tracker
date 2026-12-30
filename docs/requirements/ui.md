@@ -99,8 +99,11 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 
 ## REQ-UI-009: Budgets
 
-- One card per budget: name, spent and limit, percent, a bar, and what is left or how much is over.
-  `warning` and `exceeded` are also named in words: "Near the limit", "Over budget".
+- One card per budget: name, spent, planned (when there is any) and limit, percent, a bar with the planned part in
+  a paler color, and what is left or how much is over. The statuses are also named in words: "Near the limit",
+  "Planned payments do not fit", "Over budget".
+- "Planned payments: N" unfolds their list: name, day and amount in the currency of the budget. A payment in
+  another currency also shows its own amount.
 - "Set budget" opens a window: what it is for (only what has no budget yet), monthly limit, currency.
 - "Edit" opens the same window for one budget. Deleting asks for confirmation.
 - Buttons "Previous month" and "Next month" around the name of the month open the following 12 months

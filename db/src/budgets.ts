@@ -12,9 +12,12 @@ import {
 import { customCategories, isAvailable } from "./categories.ts";
 import { sumsByCategory, type Database } from "./expenses.ts";
 import type { FetchRates } from "./report.ts";
+import { plannedPayments, type PlannedPayment } from "./schedules.ts";
+
+export type LoadedBudget = Budget & BudgetState & { payments: Omit<PlannedPayment, "category">[] };
 
 export type LoadedBudgets =
-  | { status: "ok"; month: string; items: (Budget & BudgetState)[]; rates: { from: Currency; to: Currency; rate: number }[] }
+  | { status: "ok"; month: string; items: LoadedBudget[]; rates: { from: Currency; to: Currency; rate: number }[] }
   | { status: "rates_unavailable" };
 
 // Works from the month until the next saved one. Null when nothing can be limited under this id.
@@ -68,20 +71,33 @@ export async function loadBudgets(db: Database, user: number, key: string, today
   const budgets = order.flatMap((id) => saved.filter((budget) => budget.category === id));
   if (!budgets.length) return { status: "ok", month: month.key, items: [], rates: [] };
 
-  const sums = await sumsByCategory(db, user, month.from, month.to, month.to);
-  const rowsOf = (budget: Budget) => sums.filter((row) => budget.category === TOTAL || row.category === budget.category);
+  const [sums, unpaid] = await Promise.all([
+    sumsByCategory(db, user, month.from, month.to, month.to),
+    plannedPayments(db, user, month.to),
+  ]);
+  // Overdue payments will be paid in the current month, so they belong to it.
+  const payments = month.key === today.slice(0, 7) ? unpaid : unpaid.filter(({ due }) => due >= month.from);
+  const counts = (budget: Budget) => (row: { category: string }) => budget.category === TOTAL || row.category === budget.category;
+  const spentIn = (budget: Budget) => sums.filter(counts(budget));
+  const plannedIn = (budget: Budget) => payments.filter(counts(budget)).map((payment) => ({ ...payment, total: payment.amount }));
 
   const used: { from: Currency; to: Currency; rate: number }[] = [];
-  const spent = new Map<Budget, number>();
+  const states = new Map<Budget, BudgetState>();
   // One request for rates per currency of the budgets.
   for (const target of new Set(budgets.map((budget) => budget.currency))) {
     const own = budgets.filter((budget) => budget.currency === target);
-    const sources = currenciesToConvert(own.flatMap(rowsOf), target);
+    const sources = currenciesToConvert(own.flatMap((budget) => [...spentIn(budget), ...plannedIn(budget)]), target);
     const rates = sources.length ? await fetchRates(target, sources) : {};
     if (!rates) return { status: "rates_unavailable" };
-    for (const budget of own) spent.set(budget, sumIn(rowsOf(budget), target, rates));
+    for (const budget of own) {
+      states.set(budget, budgetState(sumIn(spentIn(budget), target, rates), budget.amount, sumIn(plannedIn(budget), target, rates)));
+    }
     used.push(...sources.map((from) => ({ from, to: target, rate: rates[from]! })));
   }
-  const items = budgets.map((budget) => ({ ...budget, ...budgetState(spent.get(budget)!, budget.amount) }));
+  const items = budgets.map((budget) => ({
+    ...budget,
+    ...states.get(budget)!,
+    payments: payments.filter(counts(budget)).map(({ category: _, ...payment }) => payment),
+  }));
   return { status: "ok", month: month.key, items, rates: used };
 }
