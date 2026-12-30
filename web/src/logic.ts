@@ -90,6 +90,19 @@ export function dueText(day: string, today: string): string {
 export const shortDay = (day: string): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
+export const weekday = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
+
+// "2026-12-28" is "28/12".
+export const axisDay = (day: string): string => day.split("-").slice(1).reverse().map(Number).join("/");
+
+export const monthName = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long" });
+
+// The days named under the chart of a month: 1, 5, 10 and so on.
+export const monthTicks = (from: string, to: string): string[] =>
+  [1, 5, 10, 15, 20, 25, 30].map((day) => `${from.slice(0, 8)}${String(day).padStart(2, "0")}`).filter((day) => day <= to);
+
 // The year is named only when it is not the current one.
 export const shortDayNear = (day: string, today: string): string =>
   day.slice(0, 4) === today.slice(0, 4) ? shortDay(day).replace(/, \d+$/, "") : shortDay(day);

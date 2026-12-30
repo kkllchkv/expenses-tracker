@@ -4,7 +4,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
 import { api, type Report } from "./api.ts";
 import { BudgetNotice } from "./Budgets.tsx";
-import { chartRange, formatAmount, sumByDay, type Expense, type Rate, type ReportPeriod } from "./logic.ts";
+import { axisDay, chartRange, formatAmount, monthName, monthTicks, sumByDay, weekday, type Expense, type Rate, type ReportPeriod } from "./logic.ts";
 import { ScheduleNotice } from "./Schedules.tsx";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
@@ -62,6 +62,7 @@ export function Home() {
           records={data.currency ? records.data.items : records.data.items.filter((r) => r.currency === group.currency)}
           rates={data.rates}
           range={range}
+          monthly={period === "month"}
         />
       ))}
       {data && data.rates.length > 0 && (
@@ -128,15 +129,15 @@ function Summary({ period, group }: { period: ReportPeriod; group: Group }) {
   );
 }
 
-function Days(props: { group: Group; records: Expense[]; rates: Rate[]; range: { from: string; to: string } }) {
+function Days(props: { group: Group; records: Expense[]; rates: Rate[]; range: { from: string; to: string }; monthly: boolean }) {
   const pixels = useId();
-  const { group, range } = props;
+  const { group, range, monthly } = props;
   const days = sumByDay(props.records, range.from, range.to, group.currency, props.rates);
   const money = (value: unknown) => formatAmount(Number(value), group.currency);
 
   return (
     <section className="card display mb-4" data-testid={`chart-days-${group.currency}`}>
-      <h2 className="mb-4 font-bold">By day, {group.currency}</h2>
+      <h2 className="mb-4 font-bold">{monthly ? monthName(range.from) : "By day"}, {group.currency}</h2>
       <ResponsiveContainer width="100%" height={200}>
         <BarChart data={days}>
           <defs>
@@ -145,10 +146,11 @@ function Days(props: { group: Group; records: Expense[]; rates: Rate[]; range: {
               <rect width="3" height="3" rx=".45" fill="currentColor" />
             </pattern>
           </defs>
-          <XAxis dataKey="day" tickFormatter={(day) => String(Number(String(day).slice(8)))}
+          <XAxis dataKey="day" tickFormatter={(day) => (monthly ? String(Number(day.slice(8))) : axisDay(day))}
+            {...(monthly && { ticks: monthTicks(range.from, range.to), interval: 0 })}
             tickLine={false} axisLine={{ stroke: "#2a454f" }} tickMargin={9} height={32}
             tick={{ fill: "#9ab9c5", fontSize: 12, fontFamily: "ui-monospace, monospace" }} />
-          <Tooltip formatter={money} cursor={{ fill: "#75e7ff0b" }}
+          <Tooltip formatter={money} labelFormatter={(day) => weekday(String(day)) + (monthly ? `, ${axisDay(String(day))}` : "")} cursor={{ fill: "#75e7ff0b" }}
             itemStyle={{ color: "#9fedff" }}
             contentStyle={{ background: "#0d1821", border: "1px solid #354a56", borderRadius: 6 }} />
           <Bar dataKey="total" name="Spent" fill={`url(#${pixels})`} maxBarSize={48} isAnimationActive={false} />

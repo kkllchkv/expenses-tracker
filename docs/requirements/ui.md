@@ -75,6 +75,9 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 - A strip with one segment per category, its length proportional to the sum, and under it the list of
   categories with sum and percent. Six are listed, a button shows the rest.
 - Spending by day: the last 7 days (today included) for "Today" and "Week", the whole month for "Month".
+  For "Today" and "Week" the date under a bar is day/month (`28/12`), pointing at a day shows its day of the
+  week and the sum. For "Month" the title names the month, the days 1, 5, 10, 15, 20, 25 and 30 are marked,
+  and pointing at a day shows `Thursday, 24/12` and the sum.
 - Budgets with the status `warning` or `exceeded` are listed as a notice that leads to Budgets.
 - Scheduled payments that are overdue, due today or in 1-3 days are listed as a notice that leads to
   Scheduled.

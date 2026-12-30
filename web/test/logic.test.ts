@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readAmount, typedAmount } from "../../core/src/index.ts";
-import { chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupAmount, groupByDay, moveToForm, periodRange, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount } from "../src/logic.ts";
+import { axisDay, chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupAmount, groupByDay, monthName, monthTicks, moveToForm, periodRange, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount, weekday } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -208,5 +208,22 @@ describe("REQ-UI-004 grouped digits of the amount", () => {
   it("keeps no spaces in the amount, so cents and k are still read", () => {
     assert.equal(readAmount(typeAmount("", shown("1_234.50"), 8, false).amount, "USD"), 123_450);
     assert.equal(readAmount(typeAmount("", shown("1_500k"), 6, false).amount, "VND"), 1_500_000);
+  });
+});
+
+describe("REQ-UI-006 days of the chart", () => {
+  it("names the day of the week and writes day/month", () => {
+    assert.equal(weekday("2026-12-24"), "Thursday");
+    assert.equal(weekday("2027-01-03"), "Sunday");
+    assert.equal(axisDay("2026-12-28"), "28/12");
+    assert.equal(axisDay("2027-01-03"), "3/1");
+  });
+
+  it("marks every fifth day of a month", () => {
+    const days = (from: string, to: string) => monthTicks(from, to).map((day) => Number(day.slice(8)));
+    assert.deepEqual(monthTicks("2026-12-01", "2026-12-31").slice(0, 2), ["2026-12-01", "2026-12-05"]);
+    assert.deepEqual(days("2026-12-01", "2026-12-31"), [1, 5, 10, 15, 20, 25, 30]);
+    assert.deepEqual(days("2026-02-01", "2026-02-28"), [1, 5, 10, 15, 20, 25]);
+    assert.equal(monthName("2026-12-01"), "December");
   });
 });
