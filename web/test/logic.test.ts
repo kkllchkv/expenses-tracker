@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readAmount, typedAmount } from "../../core/src/index.ts";
-import { axisDay, chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupAmount, groupByDay, monthName, monthTicks, moveToForm, periodRange, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount, weekday } from "../src/logic.ts";
+import { axisDay, chartRange, checkAmountRange, dueText, checkExpense, convert, dayAt, dayDetails, formatAmount, groupAmount, groupByDay, monthName, monthTicks, moveToForm, periodRange, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount, weekday } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -225,5 +225,39 @@ describe("REQ-UI-006 days of the chart", () => {
     assert.deepEqual(days("2026-12-01", "2026-12-31"), [1, 5, 10, 15, 20, 25, 30]);
     assert.deepEqual(days("2026-02-01", "2026-02-28"), [1, 5, 10, 15, 20, 25]);
     assert.equal(monthName("2026-12-01"), "December");
+  });
+});
+
+describe("REQ-UI-006 expenses of a day of the chart", () => {
+  const day = "2026-12-25";
+  const rates = [{ from: "USD" as const, to: "VND" as const, rate: 25_000 }];
+
+  it("lists only the chosen day, the largest first", () => {
+    const records = [record(1, day, 20_000), record(2, "2026-12-26", 90_000), record(3, day, 50_000)];
+    assert.deepEqual(dayDetails(records, day, "VND", []).map((item) => [item.id, item.shown]), [[3, 50_000], [1, 20_000]]);
+  });
+
+  it("orders by the converted amount and keeps the original one", () => {
+    const records = [record(1, day, 20_000), record(2, day, 450, "USD")];
+    assert.deepEqual(
+      dayDetails(records, day, "VND", rates).map((item) => [item.id, item.shown, item.amount, item.currency]),
+      [[2, 112_500, 450, "USD"], [1, 20_000, 20_000, "VND"]],
+    );
+  });
+
+  it("adds up to the bar, a record without a rate is in neither", () => {
+    const records = [record(1, day, 20_000), record(2, day, 450, "USD"), record(3, day, 100, "EUR")];
+    const items = dayDetails(records, day, "VND", rates);
+    assert.equal(items.length, 2);
+    assert.equal(items.reduce((sum, item) => sum + item.shown, 0), sumByDay(records, day, day, "VND", rates)[0].total);
+  });
+
+  it("is empty for a day without expenses", () => assert.deepEqual(dayDetails([], day, "VND", []), []));
+
+  it("finds the clicked day by the place of the click, empty days too", () => {
+    const week = ["a", "b", "c", "d"];
+    const at = (x: number) => dayAt(x, { x: 5, width: 400 }, week);
+    assert.deepEqual([5, 104, 105, 250, 404].map(at), ["a", "a", "b", "c", "d"]);
+    assert.deepEqual([0, 4, 405, 410].map(at), [null, null, null, null]);
   });
 });

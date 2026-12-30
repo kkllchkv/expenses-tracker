@@ -78,6 +78,11 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
   For "Today" and "Week" the date under a bar is day/month (`28/12`), pointing at a day shows its day of the
   week and the sum. For "Month" the title names the month, the days 1, 5, 10, 15, 20, 25 and 30 are marked,
   and pointing at a day shows `Thursday, 24/12` and the sum.
+- A click on a day of the chart, not only on its bar, opens the expenses of the day under the chart: category,
+  comment and amount, the largest first, and the total equal to the bar. The other bars are dimmed. Another day
+  replaces it; a second click on the same day or "✕" closes it. A day without expenses says "No expenses".
+  With the keyboard: arrows choose a day, Enter opens and closes it. In a converted chart the original amount
+  is under the converted one. Another period or currency closes the day.
 - Budgets with the status `warning` or `exceeded` are listed as a notice that leads to Budgets.
 - Scheduled payments that are overdue, due today or in 1-3 days are listed as a notice that leads to
   Scheduled.

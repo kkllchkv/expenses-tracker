@@ -129,6 +129,22 @@ export function sumByDay(records: Expense[], from: string, to: string, currency:
   });
 }
 
+// The day under a point of the chart. Every day has an equal part of the width.
+export function dayAt(x: number, area: { x: number; width: number }, days: string[]): string | null {
+  return days[Math.floor(((x - area.x) / area.width) * days.length)] ?? null;
+}
+
+// The records behind one bar, the largest first. "shown" is the amount in the currency of the chart.
+export function dayDetails(records: Expense[], day: string, currency: Currency, rates: Rate[]) {
+  return records
+    .filter((record) => record.day === day)
+    .flatMap((record) => {
+      const shown = convert(record.amount, record.currency, currency, rates);
+      return shown === null ? [] : [{ ...record, shown }];
+    })
+    .sort((a, b) => b.shown - a.shown);
+}
+
 // Does not break the line. The narrow one, U+202F, is hardly seen in small text.
 const GROUP_SPACE = "\u00a0";
 
