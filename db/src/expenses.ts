@@ -37,6 +37,17 @@ export async function insertExpense(db: Database, user: number, expense: NewExpe
     .first();
 }
 
+// One statement, so either all the records are saved or none. Takes the user and a JSON list of NewExpense.
+export const INSERT_LIST =
+  "INSERT INTO expenses (user_id, day, amount, currency, category, note) SELECT ?, value ->> 'day', value ->> 'amount', value ->> 'currency', value ->> 'category', value ->> 'note' FROM json_each(?) ORDER BY key";
+
+// Returns the records in the given order.
+export async function insertExpenses(db: Database, user: number, expenses: NewExpense[]): Promise<ExpenseRow[]> {
+  const { results } = await db.prepare(`${INSERT_LIST} RETURNING ${EXPENSE_COLUMNS}`).bind(user, JSON.stringify(expenses)).all();
+  // SQLite does not promise the order of RETURNING.
+  return results.sort((a: ExpenseRow, b: ExpenseRow) => a.id - b.id);
+}
+
 // The category chosen the last time for the same comment.
 export async function categoryOfNote(db: Database, user: number, note: string): Promise<string | null> {
   const row = await db

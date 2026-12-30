@@ -13,6 +13,9 @@ export interface NewExpense extends Amount {
   day: string;
 }
 
+// How many expenses can be saved at once.
+export const MAX_BATCH = 100;
+
 export type ParsedEntry = { ok: true; expense: NewExpense } | { ok: false; reason: "format" | "date" };
 
 // The lookahead stops a shorter match: without it "50.000đ" would be saved as 50.

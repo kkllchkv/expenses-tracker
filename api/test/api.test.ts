@@ -819,6 +819,68 @@ describe("REQ-API-011 CSV", () => {
   });
 });
 
+describe("REQ-API-012 adding several", () => {
+  const batch = (body: unknown, token?: string) => call("POST", "/api/expenses/batch", { body, token });
+  const saved = async (token?: string) => (await call("GET", "/api/expenses?sort=oldest", { token })).body.items;
+  const tea = { category: "drinks", amount: 50_000 };
+
+  it("saves all in the given order, with defaults", async () => {
+    await call("POST", "/api/categories", { body: { name: "Visa" } });
+    const response = await batch({
+      items: [{ ...tea, note: "чай 'x\"" }, { category: "custom-1", amount: 450, currency: "USD", day: "2026-12-19" }, tea, tea],
+    });
+    assert.equal(response.status, 201);
+    const today = { day: "2026-12-27", amount: 50_000, currency: "VND", category: "drinks" };
+    assert.deepEqual(response.body, {
+      items: [
+        { id: 1, ...today, note: "чай 'x\"" },
+        { id: 2, day: "2026-12-19", amount: 450, currency: "USD", category: "custom-1", note: "" },
+        { id: 3, ...today, note: "" },
+        { id: 4, ...today, note: "" },
+      ],
+    });
+    assert.deepEqual((await saved()).map((item: any) => item.id), [2, 1, 3, 4]);
+  });
+
+  it("takes 100 and keeps the order", async () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({ ...tea, amount: i + 1 }));
+    const response = await batch({ items });
+    assert.equal(response.status, 201);
+    assert.deepEqual(response.body.items.map((item: any) => item.amount), items.map((item) => item.amount));
+  });
+
+  it("saves to the signed in account only", async () => {
+    const { token } = (await call("POST", "/test/users", { body: { email: "ann@example.com", password: "password1" } })).body;
+    assert.equal((await batch({ items: [tea] }, token)).status, 201);
+    assert.equal((await saved(token)).length, 1);
+    assert.equal((await saved()).length, 0);
+  });
+
+  it("needs a token", async () => {
+    assert.equal((await call("POST", "/api/expenses/batch", { body: { items: [tea] }, token: null })).status, 401);
+  });
+
+  const invalid: [string, unknown, RegExp][] = [
+    ["no items", { items: [] }, /^items/],
+    ["no list", {}, /^items/],
+    ["101 items", { items: Array(101).fill(tea) }, /^items/],
+    ["a text line", { items: [tea, { text: "coffee 50k" }] }, /^items\.1/],
+    ["a wrong amount", { items: [tea, { ...tea, amount: 0 }] }, /^items\.1\.amount/],
+    ["a wrong day", { items: [tea, { ...tea, day: "2026-02-30" }] }, /^items\.1\.day/],
+    ["an unknown category", { items: [tea, { ...tea, category: "taxi" }] }, /^items\.1\.category: No such category$/],
+    ["no category by hand", { items: [tea, { ...tea, category: "other" }] }, /^items\.1\.category/],
+  ];
+  for (const [name, body, message] of invalid) {
+    it(`rejects ${name} and saves nothing`, async () => {
+      const response = await batch(body);
+      assert.equal(response.status, 422);
+      assert.equal(response.body.error.code, "validation_error");
+      assert.match(response.body.error.message, message);
+      assert.deepEqual(await saved(), []);
+    });
+  }
+});
+
 describe("REQ-API-006 test environment", () => {
   it("resets the data", async () => {
     await add({ text: "coffee 1k" });

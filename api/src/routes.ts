@@ -7,6 +7,7 @@ import {
   expensesOfDay,
   findExpense,
   insertExpense,
+  insertExpenses,
   listExpenses,
   summarizeExpenses,
   updateExpense,
@@ -51,6 +52,14 @@ const create = createRoute({
   security,
   request: { body: { required: true, content: { "application/json": { schema: schemas.newExpense } } } },
   responses: { 201: json(schemas.expense, "Saved"), 400: json(schemas.error, "Not JSON"), ...failures },
+});
+
+const createBatch = createRoute({
+  method: "post",
+  path: "/api/expenses/batch",
+  security,
+  request: { body: { required: true, content: { "application/json": { schema: schemas.newExpenses } } } },
+  responses: { 201: json(schemas.savedExpenses, "All saved, in the given order"), 400: json(schemas.error, "Not JSON"), ...failures },
 });
 
 const list = createRoute({
@@ -246,6 +255,15 @@ const noSchedule = apiError("not_found", "No such scheduled payment");
 const notNextPayment = apiError("not_next_payment", "This payment is already handled or is not the next one");
 const unknownCategory = apiError("validation_error", "category: No such category");
 
+// Fills in what was left out.
+const completed = (c: AppContext, fields: z.infer<typeof schemas.fieldsExpense>): NewExpense => ({
+  category: fields.category,
+  amount: fields.amount,
+  currency: fields.currency ?? (c.env.DEFAULT_CURRENCY || "VND"),
+  note: fields.note ?? "",
+  day: fields.day ?? today(c),
+});
+
 async function reportResponse(
   c: AppContext,
   period: { from: string; to: string; until?: string; target: Currency | null },
@@ -287,15 +305,17 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
       expense = await classify(c.env.DB, c.var.user, entry.expense);
     } else {
       if (!(await isAvailable(c.env.DB, c.var.user, body.category))) return c.json(unknownCategory, 422);
-      expense = {
-        category: body.category,
-        amount: body.amount,
-        currency: body.currency ?? defaultCurrency,
-        note: body.note ?? "",
-        day: body.day ?? today(c),
-      };
+      expense = completed(c, body);
     }
     return c.json((await insertExpense(c.env.DB, c.var.user, expense, null))!, 201);
+  });
+
+  app.openapi(createBatch, async (c) => {
+    const { items } = c.req.valid("json");
+    const known = new Set(listCategories(await customCategories(c.env.DB, c.var.user)).map(({ id }) => id));
+    const wrong = items.findIndex((item) => !known.has(item.category));
+    if (wrong !== -1) return c.json(apiError("validation_error", `items.${wrong}.category: No such category`), 422);
+    return c.json({ items: await insertExpenses(c.env.DB, c.var.user, items.map((item) => completed(c, item))) }, 201);
   });
 
   app.openapi(list, async (c) => {

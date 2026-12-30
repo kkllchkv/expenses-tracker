@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readAmount, typedAmount } from "../../core/src/index.ts";
-import { chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupByDay, periodRange, sumByDay } from "../src/logic.ts";
+import { chartRange, checkAmountRange, dueText, checkExpense, convert, formatAmount, groupAmount, groupByDay, moveToForm, periodRange, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -130,5 +130,83 @@ describe("expense form", () => {
   it("names every wrong field", () => {
     const { errors } = checkExpense({ ...form, category: "", amount: "1.5", day: "" });
     assert.deepEqual(Object.keys(errors!).sort(), ["amount", "category", "day"]);
+  });
+});
+
+describe("REQ-UI-012 list of unsaved expenses", () => {
+  const item = (note: string, amount = 1, currency: any = "VND") => ({ category: "drinks", amount, currency, day: "2026-12-27", note });
+  const [a, b, c] = [item("a"), item("b"), item("c")];
+
+  it("moves an expense to the form and leaves the rest", () => {
+    assert.deepEqual(moveToForm([a, b, c], 1), { list: [a, c], form: { ...b, amount: "1" } });
+  });
+
+  it("puts the expense of the form into the free place", () => {
+    assert.deepEqual(moveToForm([a, b], 0, c), { list: [c, b], form: { ...a, amount: "1" } });
+  });
+
+  it("gives the form an amount as it is typed", () => {
+    assert.equal(moveToForm([item("", 450, "USD")], 0).form.amount, "4.50");
+  });
+
+  it("adds up every currency separately", () => {
+    assert.equal(sumText([item("", 450, "USD"), item("", 100_000), item("", 20_000)]), "₫120,000 + $4.50");
+  });
+
+  it("comes back for the same session only", () => {
+    const text = storeList([a, b], "token-1");
+    assert.deepEqual(readStoredList(text, "token-1"), [a, b]);
+    assert.deepEqual(readStoredList(text, "token-2"), []);
+    assert.deepEqual(readStoredList(text, null), []);
+  });
+
+  for (const text of [null, "", "{oops", "null", "[]", '{"session":"t","items":5}']) {
+    it(`is empty when the storage has ${text}`, () => assert.deepEqual(readStoredList(text, "t"), []));
+  }
+
+  it("names the year only when it is another one", () => {
+    assert.equal(shortDayNear("2026-12-30", "2026-12-31"), "Dec 30");
+    assert.equal(shortDayNear("2025-12-30", "2026-01-01"), "Dec 30, 2025");
+  });
+});
+
+describe("REQ-UI-004 grouped digits of the amount", () => {
+  // "_" is the narrow space on the screen, "|" is the cursor.
+  const shown = (text: string) => text.replaceAll("_", "\u202f");
+
+  for (const [amount, expected] of [
+    ["", ""], ["500", "500"], ["5000", "5_000"], ["500000000", "500_000_000"], ["1234.50", "1_234.50"], ["1234,5", "1_234,5"],
+    ["1500k", "1_500k"], ["1,5млн", "1,5млн"], ["1.500", "1.500"], ["$5000", "$5000"], ["abc", "abc"],
+  ]) {
+    it(`shows "${amount}" as "${expected}"`, () => assert.equal(groupAmount(amount), shown(expected)));
+  }
+
+  const typed = (before: string, after: string, forward = false) => {
+    const text = shown(after);
+    const { amount, caret } = typeAmount(before, text.replace("|", ""), text.indexOf("|"), forward);
+    const result = groupAmount(amount);
+    return `${result.slice(0, caret)}|${result.slice(caret)}`;
+  };
+
+  for (const [name, before, after, expected] of [
+    ["a digit at the end", "500", "5000|", "5_000|"],
+    ["a digit in the middle", "5000", "5_1|000", "51|_000"],
+    ["a digit at the start", "500", "1|500", "1|_500"],
+    ["a removed digit", "5000", "5_00|", "500|"],
+    ["a pasted amount with spaces", "", "500 000 000|", "500_000_000|"],
+    ["a typed space", "5000", "5_000 |", "5_000|"],
+    ["Backspace over a space: the digit before it goes", "51000", "51|000", "5|_000"],
+    ["everything removed", "5000", "|", "|"],
+  ]) {
+    it(`handles ${name}`, () => assert.equal(typed(before, after), shown(expected)));
+  }
+
+  it("handles Delete before a space: the digit after it goes", () => {
+    assert.equal(typed("51234", "51|234", true), shown("5_1|34"));
+  });
+
+  it("keeps no spaces in the amount, so cents and k are still read", () => {
+    assert.equal(readAmount(typeAmount("", shown("1_234.50"), 8, false).amount, "USD"), 123_450);
+    assert.equal(readAmount(typeAmount("", shown("1_500k"), 6, false).amount, "VND"), 1_500_000);
   });
 });

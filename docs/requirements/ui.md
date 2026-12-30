@@ -34,8 +34,11 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 
 ## REQ-UI-004: Form on Transactions
 
-- Amount with the symbol of the chosen currency, category, comment, date, currency and "Add". The page
-  opens with this form and no records.
+- Amount with the symbol of the chosen currency, category, comment, date, currency, "Add to list"
+  (REQ-UI-012) and "Save". The page opens with this form and no records.
+- While typing, the whole part of the amount is split into groups of three by a narrow space: `500 000 000`. The
+  cursor stays at its digit. Backspace and Delete next to a space remove the digit behind it. Every typed
+  character is fully visible, next to the currency symbol.
 - Categories are buttons in the order of REQ-CATEGORY-001, 10 at most. "More" unfolds the rest.
 - Date is today by default, a click opens the calendar. Currency is VND by default.
 - Rules and errors are the same as in REQ-UI-003.
@@ -109,6 +112,24 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 - "Import CSV" opens a file and first shows what will happen: how many records are new, how many are already
   saved, unknown categories and lines with errors (10 at most, then their number). "Add N records" saves
   them, "Cancel" does not. With nothing to add there is only "Close".
+
+## REQ-UI-012: Several expenses at once
+
+- On Transactions "Add to list" checks the form by the rules of REQ-UI-003 and puts the expense into the list
+  under the form. Nothing is saved yet. Amount, category and comment are cleared, date and currency stay, the
+  amount gets the focus.
+- The list is shown only when it is not empty: "Not saved yet: N", the total per currency, and for every
+  expense the category, comment, date (the year only when it is not the current one) and amount.
+- While the list is not empty the form has no "Save", and Enter adds to the list.
+- "Edit" moves an expense back to the form. If the form is not empty, its expense takes the free place in the
+  list; if that one has errors, they are shown and nothing moves. "Remove" deletes from the list.
+- "Save all N" ("Save 1 expense" for one) saves exactly what is in the list (REQ-API-012), not what is in the form.
+  On success the list disappears and a message names the number and the total. On an error the message is
+  shown and the list stays.
+- While saving, the list cannot be changed.
+- The list holds 100 expenses at most.
+- The list survives a reload and other pages until the tab is closed. It ends with the session: after
+  signing in again it is empty.
 
 ## REQ-UI-007: Testability
 

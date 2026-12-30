@@ -11,20 +11,33 @@ export function useExpenseForm(onValid: (expense: CheckedExpense) => void, initi
   const [form, setForm] = useState(initial ?? empty);
   const [errors, setErrors] = useState<FormErrors>({});
 
+  // Null when something is wrong, the errors are shown.
+  const check = (): CheckedExpense | null => {
+    const checked = checkExpense(form);
+    setErrors(checked.errors ?? {});
+    return checked.expense ?? null;
+  };
+
   return {
     form,
     errors,
+    check,
     // A changed field loses its error, the next check happens on submit.
     set: (name: keyof ExpenseForm, value: string) => {
       setForm((current) => ({ ...current, [name]: value }));
       setErrors((current) => ({ ...current, [name]: undefined }));
     },
     reset: () => setForm(empty()),
+    // The next expense is often of the same day and currency.
+    next: () => setForm(({ day, currency }) => ({ ...empty(), day, currency })),
+    load: (values: ExpenseForm) => {
+      setForm(values);
+      setErrors({});
+    },
     submit(event: FormEvent) {
       event.preventDefault();
-      const checked = checkExpense(form);
-      setErrors(checked.errors ?? {});
-      if (checked.expense) onValid(checked.expense);
+      const expense = check();
+      if (expense) onValid(expense);
     },
   };
 }

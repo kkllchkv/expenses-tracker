@@ -1,5 +1,5 @@
 // Pure logic of the web application, without React.
-import { countDays, daysUntil, isRealDay, mondayOf, readAmount, scale, type Currency, type Every } from "../../core/src/index.ts";
+import { countDays, daysUntil, isRealDay, mondayOf, readAmount, scale, totalsByCurrency, typedAmount, type Currency, type Every } from "../../core/src/index.ts";
 
 export interface Expense {
   id: number;
@@ -90,6 +90,10 @@ export function dueText(day: string, today: string): string {
 export const shortDay = (day: string): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
+// The year is named only when it is not the current one.
+export const shortDayNear = (day: string, today: string): string =>
+  day.slice(0, 4) === today.slice(0, 4) ? shortDay(day).replace(/, \d+$/, "") : shortDay(day);
+
 export type ReportPeriod = "day" | "week" | "month";
 
 export function chartRange(period: ReportPeriod, today: string): { from: string; to: string } {
@@ -112,6 +116,29 @@ export function sumByDay(records: Expense[], from: string, to: string, currency:
   });
 }
 
+// Narrow and does not break the line.
+const GROUP_SPACE = "\u202f";
+
+// The amount as it is shown while typing: "500000000" is "500 000 000". Everything after the first digits stays.
+export const groupAmount = (amount: string): string =>
+  amount.replace(/^\d+/, (digits) => digits.replace(/\B(?=(\d{3})+$)/g, GROUP_SPACE));
+
+// Reads the shown text after a change back into an amount without spaces, and finds the place of the cursor.
+export function typeAmount(before: string, text: string, caret: number, forward: boolean): { amount: string; caret: number } {
+  let amount = text.replace(/\s/g, "");
+  // Characters on the left of the cursor.
+  let left = text.slice(0, caret).replace(/\s/g, "").length;
+  // Only a space was removed. It would come back at once, so the character behind it goes.
+  if (amount === before && text.length < groupAmount(before).length) {
+    if (!forward) left = Math.max(left - 1, 0);
+    amount = amount.slice(0, left) + amount.slice(left + 1);
+  }
+  const shown = groupAmount(amount);
+  let at = 0;
+  for (let passed = 0; passed < left; at++) if (shown[at] !== GROUP_SPACE) passed++;
+  return { amount, caret: at };
+}
+
 export interface ExpenseForm {
   amount: string;
   category: string;
@@ -132,4 +159,30 @@ export function checkExpense(form: ExpenseForm) {
   if (!form.category) errors.category = "Choose a category";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.day) || !isRealDay(form.day)) errors.day = "Choose a date";
   return Object.keys(errors).length ? { errors } : { expense: { ...form, amount: amount! } };
+}
+
+// The list of expenses that are not saved yet (REQ-UI-012).
+
+// Takes one expense out to edit it. The expense of the form, if there is one, gets its place.
+export function moveToForm(list: CheckedExpense[], index: number, current?: CheckedExpense) {
+  const chosen = list[index];
+  return {
+    list: list.flatMap((item, i) => (i !== index ? [item] : current ? [current] : [])),
+    form: { ...chosen, amount: typedAmount(chosen.amount, chosen.currency) } as ExpenseForm,
+  };
+}
+
+export const sumText = (list: CheckedExpense[]): string =>
+  totalsByCurrency(list).map(({ currency, total }) => formatAmount(total, currency)).join(" + ");
+
+export const storeList = (items: CheckedExpense[], session: string): string => JSON.stringify({ session, items });
+
+// Another session, so maybe another person, gets nothing.
+export function readStoredList(text: string | null, session: string | null): CheckedExpense[] {
+  try {
+    const stored = JSON.parse(text ?? "null");
+    return session && stored?.session === session && Array.isArray(stored.items) ? stored.items : [];
+  } catch {
+    return [];
+  }
 }

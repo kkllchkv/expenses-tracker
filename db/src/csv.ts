@@ -9,7 +9,7 @@ import {
   type NewExpense,
 } from "../../core/src/index.ts";
 import { customCategories } from "./categories.ts";
-import type { Database, ExpenseRow } from "./expenses.ts";
+import { INSERT_LIST, type Database, type ExpenseRow } from "./expenses.ts";
 
 export interface Imported {
   added: number;
@@ -53,12 +53,7 @@ export async function importRecords(db: Database, user: number, file: ImportFile
 
   // One statement, so either all the lines are saved or none.
   if (!dryRun && fresh.length) {
-    await db
-      .prepare(
-        "INSERT INTO expenses (user_id, day, amount, currency, category, note) SELECT ?, value ->> 'day', value ->> 'amount', value ->> 'currency', value ->> 'category', value ->> 'note' FROM json_each(?)",
-      )
-      .bind(user, JSON.stringify(fresh))
-      .run();
+    await db.prepare(INSERT_LIST).bind(user, JSON.stringify(fresh)).run();
   }
   return { added: fresh.length, duplicates: rows.length - fresh.length, unknownCategories: [...unknown.values()], errors };
 }

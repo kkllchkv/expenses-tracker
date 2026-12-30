@@ -108,6 +108,7 @@ export const api = {
   me: () => request<{ email: string | null }>("/auth/me"),
   list: (filter: ListFilter) => request<ExpenseList>(`/expenses${query({ ...filter })}`),
   create: (body: object) => request<Expense>("/expenses", { method: "POST", body: JSON.stringify(body) }),
+  createMany: (items: object[]) => request<{ items: Expense[] }>("/expenses/batch", { method: "POST", body: JSON.stringify({ items }) }),
   remove: (id: number) => request<void>(`/expenses/${id}`, { method: "DELETE" }),
   change: (id: number, changes: object) =>
     request<Expense>(`/expenses/${id}`, { method: "PATCH", body: JSON.stringify(changes) }),

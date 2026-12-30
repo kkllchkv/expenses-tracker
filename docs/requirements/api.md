@@ -136,3 +136,12 @@ are ignored.
 - `POST /api/expenses/import` takes the text of the file as the body and answers 200 with `added`,
   `duplicates`, `unknownCategories` (names) and `errors` (`line`, `message`).
 - With `?dryRun=true` nothing is saved and `added` is the number of records that would be.
+
+## REQ-API-012: Adding several expenses
+
+`POST /api/expenses/batch` takes `{"items": [...]}` with 1 to 100 expenses given as fields (REQ-API-003, no text
+lines) and answers 201 with `items`: the saved records in the same order.
+
+- Either all of them are saved or none. One wrong item gives 422, the message names its place from 0
+  (`items.1.category: No such category`).
+- Equal items are separate records.
