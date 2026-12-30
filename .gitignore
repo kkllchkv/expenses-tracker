@@ -10,3 +10,4 @@ node_modules/
 qa-drafts/
 backup*.sql
 dist/
+JOURNAL.md
