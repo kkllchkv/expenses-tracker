@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dayOf, isRealDay, mondayOf, monthRange, normalizeDay } from "../src/dates.ts";
-import { formatMoney } from "../src/money.ts";
-
-describe("formatMoney", () => {
-  it("groups thousands and adds the symbol", () => {
-    assert.equal(formatMoney(1_000_000, "VND"), "1 000 000 ₫");
-  });
-
-  it("shows hundredths only when they are not zero", () => {
-    assert.equal(formatMoney(368_110, "RUB"), "3 681,10 ₽");
-    assert.equal(formatMoney(500, "USD"), "5 $");
-  });
-});
+import { dayOf, isRealDay, mondayOf, monthRange } from "../src/dates.ts";
 
 describe("dates", () => {
   it("counts the day in Ho Chi Minh City", () => {
@@ -30,10 +18,6 @@ describe("dates", () => {
   it("checks that the day exists", () => {
     assert.equal(isRealDay("2028-02-29"), true);
     assert.equal(isRealDay("2026-02-29"), false);
-  });
-
-  it("pads a short date", () => {
-    assert.equal(normalizeDay("2026-1-5"), "2026-01-05");
   });
 
   it("divides the current month by the elapsed days only", () => {

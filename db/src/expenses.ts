@@ -1,4 +1,4 @@
-// SQL queries of the expenses table. Used by the bot and the API.
+// SQL queries of the expenses table.
 import {
   CURRENCY_CODES,
   totalsByCurrency,
@@ -26,14 +26,13 @@ export interface ExpenseRow {
 
 export const EXPENSE_COLUMNS = "id, day, amount, currency, category, note";
 
-// Null when this Telegram update is already saved. The API has no update id and passes null.
-export async function insertExpense(db: Database, user: number, expense: NewExpense, updateId: number | null): Promise<ExpenseRow | null> {
+export async function insertExpense(db: Database, user: number, expense: NewExpense): Promise<ExpenseRow> {
   const { day, amount, currency, category, note } = expense;
   return db
     .prepare(
-      `INSERT INTO expenses (user_id, update_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(update_id) DO NOTHING RETURNING ${EXPENSE_COLUMNS}`,
+      `INSERT INTO expenses (user_id, day, amount, currency, category, note) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${EXPENSE_COLUMNS}`,
     )
-    .bind(user, updateId, day, amount, currency, category, note)
+    .bind(user, day, amount, currency, category, note)
     .first();
 }
 
@@ -171,11 +170,6 @@ export async function updateExpense(db: Database, user: number, id: number, chan
 export async function deleteExpense(db: Database, user: number, id: number): Promise<boolean> {
   const { meta } = await db.prepare("DELETE FROM expenses WHERE user_id = ? AND id = ?").bind(user, id).run();
   return meta.changes > 0;
-}
-
-export async function countOfDay(db: Database, user: number, day: string): Promise<number> {
-  const row = await db.prepare("SELECT COUNT(*) AS n FROM expenses WHERE user_id = ? AND day = ?").bind(user, day).first();
-  return row.n;
 }
 
 export async function deleteDay(db: Database, user: number, day: string): Promise<number> {

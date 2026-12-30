@@ -19,7 +19,6 @@
   "include": [
     "core/src",
     "db/src",
-    "bot/src",
     "api/src",
     "web/src"
   ],

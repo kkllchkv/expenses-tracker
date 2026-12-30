@@ -31,10 +31,6 @@ Example: 2026-12-27, month report, 270 000 VND spent this month: average 10 000 
 
 # Records
 
-## REQ-RECORD-001: List
-
-The last 20 records, ordered by day.
-
 ## REQ-RECORD-002: Deletion
 
 - One record of any day can be deleted by its number.

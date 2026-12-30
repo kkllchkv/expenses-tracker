@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getRates } from "../src/rates.ts";
-import { buildReport, countDays, currenciesToConvert, exchangeExample, totalsByCurrency } from "../src/report.ts";
+import { buildReport, countDays, currenciesToConvert, totalsByCurrency } from "../src/report.ts";
 
 const rows = [
   { currency: "VND" as const, category: "такси", total: 75_000, spent: 75_000 },
@@ -49,10 +49,6 @@ describe("buildReport", () => {
 
   it("counts days including both ends", () => {
     assert.equal(countDays("2026-12-21", "2026-12-27"), 7);
-  });
-
-  it("picks a readable unit for the exchange example", () => {
-    assert.deepEqual(exchangeExample("VND", "RUB", 0.00318), { from: 1000, to: 318 });
   });
 });
 

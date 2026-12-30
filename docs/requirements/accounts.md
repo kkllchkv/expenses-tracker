@@ -26,7 +26,7 @@ Status: DRAFT, waiting for approval.
 
 ## REQ-ACCOUNT-004: The owner
 
-- Records made before accounts, and everything the Telegram bot saves, belong to the owner.
+- Records made before accounts belong to the owner.
 - The access token of the server (`API_TOKEN`) gives access as the owner.
 - The owner gets an email and a password by signing up once with the access token. It works while the owner
   has no email, even when signing up is closed.

@@ -16,11 +16,6 @@ export function isRealDay(day: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
 }
 
-// 2026-1-5 -> 2026-01-05
-export function normalizeDay(day: string): string {
-  return day.split("-").map((part) => part.padStart(2, "0")).join("-");
-}
-
 export interface MonthRange {
   key: string;
   from: string;

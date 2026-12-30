@@ -2,7 +2,7 @@
 
 Status: DRAFT, waiting for approval.
 
-Business rules are the same as for the bot (REQ-ENTRY, REQ-REPORT, REQ-RECORD). The exact request
+Business rules are REQ-ENTRY, REQ-REPORT and REQ-RECORD. The exact request
 and response shapes are in the OpenAPI document at `GET /api/openapi.json`.
 
 Money is an integer in minor units: dong for VND, hundredths for other currencies.

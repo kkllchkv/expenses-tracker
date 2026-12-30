@@ -33,7 +33,7 @@ export function registerTestRoutes(app: OpenAPIHono<AppEnv>): void {
     if (category !== "other" && !(await isAvailable(c.env.DB, c.var.user, category))) {
       return c.json(apiError("validation_error", "category: No such category"), 422);
     }
-    const row = await insertExpense(c.env.DB, c.var.user, { category, amount, currency, note, day }, null);
-    return c.json(row!, 201);
+    const row = await insertExpense(c.env.DB, c.var.user, { category, amount, currency, note, day });
+    return c.json(row, 201);
   });
 }

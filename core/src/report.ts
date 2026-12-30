@@ -69,13 +69,6 @@ export function buildReport(
   });
 }
 
-// "1 000 ₫ = 3,19 ₽": a unit large enough for the result not to be tiny.
-export function exchangeExample(source: Currency, target: Currency, rate: number): { from: number; to: number } {
-  let unit = 1;
-  while (unit * rate < 1 && unit < 1e9) unit *= 1000;
-  return { from: unit * scale(source), to: Math.round(unit * rate * scale(target)) };
-}
-
 export interface MoneySum {
   currency: Currency;
   total: number;

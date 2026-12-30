@@ -2,7 +2,7 @@ name = "expenses-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 
-# Production: the same database as the bot. Secrets: API_TOKEN and PASSWORD_PEPPER, see README.md
+# Production. Secrets: API_TOKEN and PASSWORD_PEPPER, see README.md
 [[d1_databases]]
 binding = "DB"
 database_name = "expenses"

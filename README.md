@@ -1,14 +1,13 @@
 # Expenses tracker
 
-An expense tracker: a web application with accounts and a JSON API, and a Telegram bot for its owner.
+An expense tracker: a web application with accounts and a JSON API.
 Runs on Cloudflare Workers with D1.
 
 ```text
 core/               pure logic: parsing, money, dates, reports, exchange rates
-db/                 SQL queries shared by the bot and the API
+db/                 SQL queries
 api/                JSON API (Hono), described by /api/openapi.json
 web/                web application (React)
-bot/                Telegram bot: commands and message formatting
 migrations/         database schema
 docs/requirements/  expected behavior, referenced by tests as REQ-...
 ```
@@ -48,7 +47,7 @@ token" there and enter `local-test-token`.
 
 ## Deploy
 
-The web application and the API are one worker, `expenses-api`. It shares the database with the bot.
+The web application and the API are one worker, `expenses-api`.
 
 First back up the database and apply new migrations:
 
@@ -61,17 +60,12 @@ cd api && npx wrangler d1 migrations apply expenses --remote --env=""
 ```
 
 Migration `0003` turns categories into a fixed list and moves the old free text into the comment, so
-deploy both workers right after it.
+deploy the application right after it.
 
-Then deploy the application (from the project root) and the bot. A change only in `web/` needs neither a
-backup nor the bot, just `npm run app:deploy`:
+Then deploy the application (from the project root). A change without new migrations needs only this step:
 
 ```bash
 npm run app:deploy
-```
-
-```bash
-cd bot && npx wrangler deploy
 ```
 
 Once, before the first deploy with accounts, set two secrets. Use long random values, `openssl rand -hex 32`
@@ -87,7 +81,7 @@ cd api && npx wrangler secret put PASSWORD_PEPPER --env=""
 ```
 
 Then open the application, choose "Create account", "I have an access token", and enter `API_TOKEN`: this
-account gets everything saved before and everything the bot saves. `SIGN_UP = "closed"` in
+account gets everything saved before accounts. `SIGN_UP = "closed"` in
 `api/wrangler.toml` stops new accounts.
 
 Exchange rates: [Frankfurter](https://frankfurter.dev), with

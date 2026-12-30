@@ -1,7 +1,7 @@
 // Accounts, their sessions and the limits on signing in (REQ-ACCOUNT).
 import type { Database } from "./expenses.ts";
 
-// The account of the bot and of everything saved before accounts.
+// The account of everything saved before accounts.
 export const OWNER = 1;
 
 export interface User {

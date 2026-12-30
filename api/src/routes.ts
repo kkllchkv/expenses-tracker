@@ -307,7 +307,7 @@ export function registerRoutes(app: OpenAPIHono<AppEnv>): void {
       if (!(await isAvailable(c.env.DB, c.var.user, body.category))) return c.json(unknownCategory, 422);
       expense = completed(c, body);
     }
-    return c.json((await insertExpense(c.env.DB, c.var.user, expense, null))!, 201);
+    return c.json(await insertExpense(c.env.DB, c.var.user, expense), 201);
   });
 
   app.openapi(createBatch, async (c) => {

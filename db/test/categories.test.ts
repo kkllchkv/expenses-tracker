@@ -32,14 +32,14 @@ describe("REQ-ENTRY-006 classify", () => {
 
   it("repeats the category of the latest record with the same comment", async () => {
     const db = createDatabase();
-    await insertExpense(db, OWNER, { ...base, category: "health", note: "кофе" }, null);
-    await insertExpense(db, OWNER, { ...base, category: "gifts", note: "кофе" }, null);
+    await insertExpense(db, OWNER, { ...base, category: "health", note: "кофе" });
+    await insertExpense(db, OWNER, { ...base, category: "gifts", note: "кофе" });
     assert.equal((await classify(db, OWNER, typed("кофе"))).category, "gifts");
   });
 
   it("ignores a record left in other", async () => {
     const db = createDatabase();
-    await insertExpense(db, OWNER, { ...base, category: "other", note: "кофе" }, null);
+    await insertExpense(db, OWNER, { ...base, category: "other", note: "кофе" });
     assert.equal((await classify(db, OWNER, typed("кофе"))).category, "drinks");
   });
 });
@@ -62,7 +62,7 @@ describe("REQ-CATEGORY-001 own categories", () => {
   it("removes only an unused own category", async () => {
     const db = createDatabase();
     await addCategory(db, OWNER, "Cat");
-    await insertExpense(db, OWNER, { ...base, category: "custom-1", note: "" }, null);
+    await insertExpense(db, OWNER, { ...base, category: "custom-1", note: "" });
     assert.equal(await removeCategory(db, OWNER, "custom-1"), "used");
     await db.prepare("DELETE FROM expenses").run();
     assert.equal(await removeCategory(db, OWNER, "custom-1"), "removed");

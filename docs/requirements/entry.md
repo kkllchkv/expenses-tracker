@@ -8,7 +8,7 @@ Status: DRAFT, waiting for approval.
 
 - The words before the first one that starts like a number name the expense. In lower case, together with
   the note, they become the comment. The category follows REQ-ENTRY-006.
-- Without those words or an amount nothing is saved and the help text is returned.
+- Without those words or an amount nothing is saved and an error is returned.
 
 Example: `Coconut Water 76k` saves 76 000 in category `drinks` with the comment `coconut water`.
 
@@ -34,10 +34,6 @@ Example: `Coconut Water 76k` saves 76 000 in category `drinks` with the comment 
 - A date `YYYY-MM-DD` anywhere after the amount sets the day. Past and future days are allowed.
 - A date that does not exist (`2026-02-30`, `2026-1-5`) saves nothing and returns an error.
 
-## REQ-ENTRY-005: No duplicates
-
-The same Telegram update delivered twice creates one record.
-
 ## REQ-ENTRY-006: Categories
 
 Built in: `gifts`, `home`, `entertainment`, `groceries`, `health`, `subscriptions`, `delivery`,
@@ -50,8 +46,6 @@ For a text line the category is chosen in this order:
 3. A dictionary of keywords, Russian and English (`core/src/categories.ts`). Delivery wins over food.
 4. Nothing fits: the record is saved without a category. It is stored as `other` and shown as
    "Uncategorized". Nobody can choose it by hand; a real category can be set later.
-
-The bot names the chosen category in its answer.
 
 ## REQ-CATEGORY-001: Own categories
 
