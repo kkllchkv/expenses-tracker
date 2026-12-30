@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { MAX_BATCH, SYMBOLS } from "../../core/src/index.ts";
-import { AmountInput } from "./AmountInput.tsx";
+import { LargeAmountInput } from "./AmountInput.tsx";
 import { api } from "./api.ts";
 import { CommentField, CurrencyField, Field, useExpenseForm } from "./ExpenseFields.tsx";
 import { formatAmount, moveToForm, sumText } from "./logic.ts";
@@ -94,11 +94,10 @@ export function QuickAdd() {
         <div>
           <label className="amount" data-invalid={Boolean(errors.amount)}>
             <span className="text-muted" data-testid="amount-symbol" aria-hidden="true">{SYMBOLS[form.currency]}</span>
-            <AmountInput
+            <LargeAmountInput
               ref={amount}
               aria-label="Amount"
               placeholder="0"
-              inputMode="decimal"
               value={form.amount}
               onChange={(value) => set("amount", value)}
               aria-required="true"

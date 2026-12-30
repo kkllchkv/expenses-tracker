@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
+import { AmountInput } from "./AmountInput.tsx";
 import type { Sort } from "./api.ts";
 import { checkAmountRange, periodRange, type Period } from "./logic.ts";
 import { today } from "./today.ts";
@@ -117,11 +118,10 @@ function Border(props: { label: "From" | "To"; value: string; error?: string; on
     <div className="min-w-0">
       <label>
         <span className="label">{props.label}</span>
-        <input
+        <AmountInput
           className="input"
-          inputMode="decimal"
           value={props.value}
-          onChange={(e) => props.onChange(e.target.value)}
+          onChange={props.onChange}
           aria-invalid={Boolean(props.error)}
           aria-describedby={props.error ? errorId : undefined}
         />

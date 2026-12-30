@@ -56,7 +56,7 @@ export function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onC
           {nameWrong && <span id="schedule-name-error" className="error">Enter a name, for example Rent</span>}
         </div>
         <div className="grid grid-cols-2 items-start gap-3">
-          <Field state={state} prefix="schedule" name="amount" label="Amount" inputMode="decimal" />
+          <Field state={state} prefix="schedule" name="amount" label="Amount" />
           <CurrencyField state={state} />
           {/* Not lower: the calendar of the browser opens downwards and needs room. */}
           <Field state={state} prefix="schedule" name="day" label="Next payment" type="date" />

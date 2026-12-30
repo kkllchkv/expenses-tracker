@@ -129,8 +129,8 @@ export function sumByDay(records: Expense[], from: string, to: string, currency:
   });
 }
 
-// Narrow and does not break the line.
-const GROUP_SPACE = "\u202f";
+// Does not break the line. The narrow one, U+202F, is hardly seen in small text.
+const GROUP_SPACE = "\u00a0";
 
 // The amount as it is shown while typing: "500000000" is "500 000 000". Everything after the first digits stays.
 export const groupAmount = (amount: string): string =>

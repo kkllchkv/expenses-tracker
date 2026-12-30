@@ -38,9 +38,7 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 
 - Amount with the symbol of the chosen currency, category, comment, date, currency, "Add to list"
   (REQ-UI-012) and "Save". The page opens with this form and no records.
-- While typing, the whole part of the amount is split into groups of three by a narrow space: `500 000 000`. The
-  cursor stays at its digit. Backspace and Delete next to a space remove the digit behind it. Every typed
-  character is fully visible, next to the currency symbol.
+- The amount follows REQ-UI-013. Every typed character is fully visible, next to the currency symbol.
 - Categories are buttons in the order of REQ-CATEGORY-001, 10 at most. "More" unfolds the rest.
 - Date is today by default, a click opens the calendar. Currency is VND by default.
 - Rules and errors are the same as in REQ-UI-003.
@@ -135,6 +133,14 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 - The list holds 100 expenses at most.
 - The list survives a reload and other pages until the tab is closed. It ends with the session: after
   signing in again it is empty.
+
+## REQ-UI-013: Typing an amount
+
+- In every field for an amount (Transactions, the windows of an expense, a payment and a budget, the filter of the
+  history) the whole part is split into groups of three by a space while typing: `500 000 000`. A saved
+  amount opened for editing looks the same.
+- The cursor stays at its digit. Backspace and Delete next to a space remove the digit behind it.
+- The spaces are on the screen only and change nothing in REQ-ENTRY-002: `1 234.50` and `1 500k` are read.
 
 ## REQ-UI-007: Testability
 

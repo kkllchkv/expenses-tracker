@@ -170,9 +170,9 @@ describe("REQ-UI-012 list of unsaved expenses", () => {
   });
 });
 
-describe("REQ-UI-004 grouped digits of the amount", () => {
-  // "_" is the narrow space on the screen, "|" is the cursor.
-  const shown = (text: string) => text.replaceAll("_", "\u202f");
+describe("REQ-UI-013 grouped digits of an amount", () => {
+  // "_" is the space on the screen, "|" is the cursor.
+  const shown = (text: string) => text.replaceAll("_", "\u00a0");
 
   for (const [amount, expected] of [
     ["", ""], ["500", "500"], ["5000", "5_000"], ["500000000", "500_000_000"], ["1234.50", "1_234.50"], ["1234,5", "1_234,5"],

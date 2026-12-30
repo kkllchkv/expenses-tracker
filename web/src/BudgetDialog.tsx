@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { CURRENCY_CODES, readAmount, typedAmount, type Budget, type Currency } from "../../core/src/index.ts";
+import { AmountInput } from "./AmountInput.tsx";
 import { api } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 
@@ -44,13 +45,12 @@ export function BudgetDialog({ budget, scopes, onClose }: Props) {
         <div>
           <label className="block">
             <span className="label">Monthly limit</span>
-            <input
+            <AmountInput
               className="input"
-              inputMode="decimal"
               autoFocus
               value={limit}
-              onChange={(e) => {
-                setLimit(e.target.value);
+              onChange={(value) => {
+                setLimit(value);
                 setWrong(false);
               }}
               aria-required="true"

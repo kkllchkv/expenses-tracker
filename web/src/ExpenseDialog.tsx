@@ -28,7 +28,7 @@ export function ExpenseDialog({ expense, onClose }: { expense?: Expense; onClose
     <Dialog title={expense ? "Edit expense" : "Add expense"} onClose={onClose}>
       <form className="space-y-3" onSubmit={state.submit} noValidate>
         <div className="grid grid-cols-2 items-start gap-3">
-          <Field state={state} prefix="dialog" name="amount" label="Amount" inputMode="decimal" autoFocus />
+          <Field state={state} prefix="dialog" name="amount" label="Amount" autoFocus />
           <CurrencyField state={state} />
         </div>
         {/* Not lower: the calendar of the browser opens downwards and needs room. */}

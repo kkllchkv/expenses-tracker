@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
+import { AmountInput } from "./AmountInput.tsx";
 import { checkExpense, type CheckedExpense, type ExpenseForm, type FormErrors } from "./logic.ts";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
@@ -51,7 +52,6 @@ interface FieldProps {
   // Makes error ids unique: the row and the window can be on screen together.
   prefix: string;
   type?: string;
-  inputMode?: "decimal";
   autoFocus?: boolean;
   maxLength?: number;
 }
@@ -59,21 +59,28 @@ interface FieldProps {
 export function Field({ state, name, label, prefix, ...input }: FieldProps) {
   const error = state.errors[name];
   const errorId = `${prefix}-${name}-error`;
+  const shared = {
+    className: "input",
+    value: state.form[name],
+    "aria-required": true,
+    "aria-invalid": Boolean(error),
+    "aria-describedby": error ? errorId : undefined,
+    ...input,
+  };
   return (
     <div>
       <label className="block">
         <span className="label">{label}</span>
-        <input
-          className="input"
-          value={state.form[name]}
-          onChange={(event) => state.set(name, event.target.value)}
-          aria-required="true"
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
-          // The whole date field opens the calendar, not only its icon.
-          onClick={input.type === "date" ? (event) => openPicker(event.currentTarget) : undefined}
-          {...input}
-        />
+        {name === "amount" ? (
+          <AmountInput {...shared} onChange={(value) => state.set(name, value)} />
+        ) : (
+          <input
+            {...shared}
+            onChange={(event) => state.set(name, event.target.value)}
+            // The whole date field opens the calendar, not only its icon.
+            onClick={input.type === "date" ? (event) => openPicker(event.currentTarget) : undefined}
+          />
+        )}
       </label>
       {error && <span id={errorId} className="error">{error}</span>}
     </div>
