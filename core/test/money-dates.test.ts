@@ -30,6 +30,12 @@ describe("dates", () => {
     assert.equal(monthRange("2026-11", "2026-12-27")?.until, "2026-11-30");
   });
 
+  it("ends a month on its last day", () => {
+    for (const day of ["2027-02-28", "2028-02-29", "2027-04-30", "2027-01-31"]) {
+      assert.equal(monthRange(day.slice(0, 7), "2026-12-27")?.to, day);
+    }
+  });
+
   it("rejects a month that does not exist", () => {
     assert.equal(monthRange("2026-13", "2026-12-27"), null);
   });

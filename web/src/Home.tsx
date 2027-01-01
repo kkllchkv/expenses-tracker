@@ -4,7 +4,7 @@ import { Bar, BarChart, getRelativeCoordinate, Rectangle, ResponsiveContainer, T
 import { CURRENCY_CODES, type Currency } from "../../core/src/index.ts";
 import { api, type Report } from "./api.ts";
 import { BudgetNotice } from "./Budgets.tsx";
-import { axisDay, chartRange, dayAt, dayDetails, formatAmount, monthName, monthTicks, sumByDay, weekday, type Expense, type Rate, type ReportPeriod } from "./logic.ts";
+import { axisDay, chartRange, dayAt, dayDetails, formatAmount, monthName, monthTicks, readAll, sumByDay, weekday, type Expense, type Rate, type ReportPeriod } from "./logic.ts";
 import { ScheduleNotice } from "./Schedules.tsx";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
@@ -23,7 +23,7 @@ export function Home() {
   const range = chartRange(period, now);
 
   const report = useQuery({ queryKey: ["report", period, target, now], queryFn: () => api.report(period, target) });
-  const records = useQuery({ queryKey: ["expenses", range], queryFn: () => api.list({ ...range, limit: 500 }) });
+  const records = useQuery({ queryKey: ["expenses", "all", range], queryFn: () => readAll((page) => api.list({ ...range, limit: 500, page })) });
 
   const error = report.error ?? records.error;
   const data = report.data;
@@ -59,7 +59,7 @@ export function Home() {
         <Days
           key={`${period}-${group.currency}`}
           group={group}
-          records={data.currency ? records.data.items : records.data.items.filter((r) => r.currency === group.currency)}
+          records={data.currency ? records.data : records.data.filter((r) => r.currency === group.currency)}
           rates={data.rates}
           range={range}
           monthly={period === "month"}

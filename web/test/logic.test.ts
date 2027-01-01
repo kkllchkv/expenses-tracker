@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readAmount, typedAmount } from "../../core/src/index.ts";
-import { axisDay, chartRange, checkAmountRange, dueText, checkExpense, convert, dayAt, dayDetails, formatAmount, groupAmount, groupByDay, monthName, monthTicks, moveToForm, periodRange, previewMove, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount, weekday } from "../src/logic.ts";
+import { axisDay, boardPages, chartRange, checkAmountRange, dueText, checkExpense, convert, dayAt, dayDetails, formatAmount, groupAmount, groupByDay, monthName, monthTicks, moveToForm, periodRange, previewMove, readAll, readStoredList, shortDayNear, storeList, sumByDay, sumText, typeAmount, weekday } from "../src/logic.ts";
 
 const record = (id: number, day: string, amount: number, currency: any = "VND") => ({
   id, day, amount, currency, category: "a", note: "",
@@ -280,5 +280,39 @@ describe("REQ-UI-009 preview of a moved payment", () => {
     assert.equal(previewMove(march, { ...move, payment: { ...payment, reserved: false } }, [...rates]).items[0]!.planned, 0);
     assert.equal(previewMove({ ...march, month: "2027-02" }, move, [...rates]).payments.length, 0);
     assert.equal(previewMove(january, { ...move, to: "2027-01" }, [...rates]), january);
+  });
+});
+
+describe("REQ-UI-009 pages of the board", () => {
+  it("have every month that can be planned, once", () => {
+    const pages = boardPages("2026-12-27");
+    assert.deepEqual(pages[0], ["2026-12", "2027-01", "2027-02"]);
+    assert.deepEqual(pages.at(-1), ["2027-12"]);
+    assert.equal(new Set(pages.flat()).size, 13);
+    assert.equal(pages.flat().length, 13);
+  });
+});
+
+describe("REQ-UI-006 records of the chart", () => {
+  const source = (count: number) => {
+    const all = Array.from({ length: count }, (_, i) => i);
+    const asked: number[] = [];
+    const load = async (page: number) => {
+      asked.push(page);
+      return { items: all.slice((page - 1) * 500, page * 500), total: count };
+    };
+    return { all, asked, load };
+  };
+
+  for (const [count, pages] of [[0, 1], [500, 1], [501, 2], [1200, 3]] as const) {
+    it(`reads all ${count} in ${pages}`, async () => {
+      const { all, asked, load } = source(count);
+      assert.deepEqual(await readAll(load), all);
+      assert.equal(asked.length, pages);
+    });
+  }
+
+  it("stops when records are deleted in the meantime", async () => {
+    assert.deepEqual(await readAll(async (page) => ({ items: page === 1 ? [1] : [], total: 5 })), [1]);
   });
 });

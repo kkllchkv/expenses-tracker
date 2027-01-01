@@ -29,5 +29,5 @@ export function monthRange(month: string, today: string): MonthRange | null {
   if (!(number >= 1 && number <= 12)) return null;
   const key = `${year}-${String(number).padStart(2, "0")}`;
   const lastDay = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
-  return { key, from: `${key}-01`, to: `${key}-31`, until: today < lastDay ? today : lastDay };
+  return { key, from: `${key}-01`, to: lastDay, until: today < lastDay ? today : lastDay };
 }

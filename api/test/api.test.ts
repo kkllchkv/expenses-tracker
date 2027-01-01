@@ -305,6 +305,12 @@ describe("REQ-API-005 reports", () => {
     assert.equal(body.groups[0].averagePerDay, 36_000);
   });
 
+  it("ends a month on its last day", async () => {
+    await seed({ category: "drinks", amount: 100, day: "2026-02-28" });
+    const { body } = await call("GET", "/api/reports/month?month=2026-02");
+    assert.deepEqual([body.from, body.to, body.groups[0].total], ["2026-02-01", "2026-02-28", 100]);
+  });
+
   it("counts future expenses in the total but not in the average", async () => {
     const { body } = await call("GET", "/api/reports/month");
     assert.equal(body.groups[0].total, 277_000);

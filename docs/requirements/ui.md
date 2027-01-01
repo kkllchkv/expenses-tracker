@@ -114,7 +114,7 @@ The visual style is our own: a dark theme with a light blue accent. Name, logo a
 - Under the budgets of the month there is a block for every planned payment: color of the category, name, amount in
   the currency of the total limit and its own one, how often.
 - "Board" shows three months side by side, under one another on a narrow screen, with what is left of the total limit.
-  The arrows turn three months at once, without repeating any. A month without a total limit says so and lets set it.
+  The arrows turn three months at once, without repeating any. The last page has only the 12th month after the current one. A month without a total limit says so and lets set it.
 - "+ Add plan" adds a single payment to its month. The name of a block opens the window of the payment, where it can
   also be deleted. "Paid" is there for the next payment of a schedule in the current month.
 - A switch makes a payment take no money (REQ-SCHEDULE-006).

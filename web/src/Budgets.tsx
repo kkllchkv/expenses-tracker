@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { NavLink } from "react-router";
-import { isBudgetMonth, shiftMonth, TOTAL } from "../../core/src/index.ts";
+import { isBudgetMonth, TOTAL } from "../../core/src/index.ts";
 import { api, type BudgetItem } from "./api.ts";
 import { BudgetDialog } from "./BudgetDialog.tsx";
 import { Confirm } from "./Dialog.tsx";
 import { EditIcon } from "./EditIcon.tsx";
-import { convert, formatAmount, monthTitle, shortDay, type Rate } from "./logic.ts";
+import { boardPages, convert, formatAmount, monthTitle, shortDay, type Rate } from "./logic.ts";
 import { budgetsQuery, Planner, RatesLine } from "./Planner.tsx";
 import { today } from "./today.ts";
 import { useCategories } from "./useCategories.ts";
@@ -21,10 +21,6 @@ const STATUS = {
 const currentMonth = () => today().slice(0, 7);
 
 const useBudgets = (month: string) => useQuery(budgetsQuery(month));
-
-// Months side by side on the board, and its pages: the year from the current month on.
-const BOARD_MONTHS = 3;
-const BOARD_PAGES = 4;
 
 const VIEW_KEY = "expenses-budgets-view";
 type View = "month" | "board";
@@ -44,13 +40,13 @@ export function Budgets() {
   const month = isBudgetMonth(chosen, today()) ? chosen : currentMonth();
   const board = view === "board";
 
-  const index = monthsBetween(currentMonth(), month);
-  const page = Math.min(Math.floor(index / BOARD_MONTHS), BOARD_PAGES - 1);
-  const months = board ? Array.from({ length: BOARD_MONTHS }, (_, i) => shiftMonth(currentMonth(), page * BOARD_MONTHS + i)) : [month];
-  const target = (by: number) => (board ? shiftMonth(currentMonth(), (page + by) * BOARD_MONTHS) : shiftMonth(month, by));
-  const canTurn = (by: number) => (board ? page + by >= 0 && page + by < BOARD_PAGES : isBudgetMonth(target(by), today()));
+  // Every month is on one page.
+  const pages = board ? boardPages(today()) : boardPages(today()).flat().map((one) => [one]);
+  const page = pages.findIndex((list) => list.includes(month));
+  const months = pages[page]!;
+  const canTurn = (by: number) => Boolean(pages[page + by]);
   const turn = (by: number) => {
-    if (canTurn(by)) setChosen(target(by));
+    if (canTurn(by)) setChosen(pages[page + by]![0]!);
   };
   const change = (next: View) => {
     localStorage.setItem(VIEW_KEY, next);
@@ -75,7 +71,7 @@ export function Budgets() {
         <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Month">
           {arrow(-1, "Previous")}
           <p className="text-center text-muted sm:min-w-36" aria-live="polite" data-testid="budget-month">
-            {board ? `${monthTitle(months[0]!, "short")} – ${monthTitle(months.at(-1)!, "short")}` : monthTitle(month)}
+            {months.length > 1 ? `${monthTitle(months[0]!, "short")} – ${monthTitle(months.at(-1)!, "short")}` : monthTitle(month)}
           </p>
           {arrow(1, "Next")}
         </div>
@@ -89,12 +85,6 @@ export function Budgets() {
     </div>
   );
 }
-
-const monthsBetween = (from: string, to: string) => {
-  let count = 0;
-  while (shiftMonth(from, count) < to) count += 1;
-  return count;
-};
 
 function MonthLimits({ month }: { month: string }) {
   const client = useQueryClient();

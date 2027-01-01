@@ -1,5 +1,5 @@
 // Pure logic of the web application, without React.
-import { countDays, daysUntil, isRealDay, mondayOf, readAmount, scale, TOTAL, totalsByCurrency, typedAmount, type Currency, type Every } from "../../core/src/index.ts";
+import { countDays, daysUntil, isBudgetMonth, isRealDay, mondayOf, readAmount, scale, shiftMonth, TOTAL, totalsByCurrency, typedAmount, type Currency, type Every } from "../../core/src/index.ts";
 import type { MonthBudgets, PlannedPayment } from "./api.ts";
 
 export interface Expense {
@@ -120,6 +120,16 @@ export function chartRange(period: ReportPeriod, today: string): { from: string;
   return { from: start.toISOString().slice(0, 10), to: today };
 }
 
+// The server gives a limited number of records at a time, a long month has more.
+export async function readAll<T>(load: (page: number) => Promise<{ items: T[]; total: number }>): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const { items, total } = await load(page);
+    all.push(...items);
+    if (!items.length || all.length >= total) return all;
+  }
+}
+
 // One point per day of the range, in one currency. Records that cannot be converted are skipped.
 export function sumByDay(records: Expense[], from: string, to: string, currency: Currency, rates: Rate[]) {
   return Array.from({ length: countDays(from, to) }, (_, i) => {
@@ -218,6 +228,19 @@ export function readStoredList(text: string | null, session: string | null): Che
   } catch {
     return [];
   }
+}
+
+const BOARD_MONTHS = 3;
+
+// The months that can be planned, as the board shows them side by side. The last page is shorter.
+export function boardPages(today: string): string[][] {
+  const pages: string[][] = [];
+  for (let month = today.slice(0, 7); isBudgetMonth(month, today); month = shiftMonth(month, 1)) {
+    const last = pages.at(-1);
+    if (last && last.length < BOARD_MONTHS) last.push(month);
+    else pages.push([month]);
+  }
+  return pages;
 }
 
 // The month as it will be when a single payment goes from one month to another: the blocks and the total.
