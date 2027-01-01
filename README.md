@@ -9,6 +9,7 @@ db/                 SQL queries
 api/                JSON API (Hono), described by /api/openapi.json
 web/                web application (React)
 migrations/         database schema
+docs/REQUIREMENTS.md  business and technical requirements in one file, for writing automated tests
 docs/requirements/  expected behavior, referenced by tests as REQ-...
 ```
 
